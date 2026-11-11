@@ -1,5 +1,5 @@
-import { onMounted, onUnmounted, ref } from 'vue';
-import { TaskRepository, type Task } from '@/api';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { getFocusTimerData, getHabits, TaskRepository, type FocusSessionRecord, type Habit, type Task } from '@/api';
 import { loadGoals, saveGoals, updateGoalTaskMembership, upsertGoal, type Goal } from '@/goalRepository';
 import type { GoalTaskSource } from '@/utils/goalTaskMembership';
 import { buildGoalProgressSummaries, type GoalProgressStatus } from '@/utils/goalProgress';
@@ -18,6 +18,14 @@ export interface GoalListItem extends Goal {
   completedTasks: number;
   remainingTasks: number;
   progressPercent: number;
+  progressCurrent?: number;
+  progressTarget?: number;
+  progressUnit?: string;
+  todayProgress?: number;
+  focusMinutes?: number;
+  derivedFromSubgoals?: boolean;
+  habitMissing?: boolean;
+  subgoals?: GoalListItem[];
   status: GoalProgressStatus;
 }
 
@@ -28,12 +36,18 @@ const goalDefinitions = ref<Goal[]>([]);
 const goalDocuments = ref<GoalScopeDocument[]>([]);
 const goalTasks = ref<Task[]>([]);
 const goalItems = ref<GoalListItem[]>([]);
+const focusSessionRecords = ref<FocusSessionRecord[]>([]);
+const goalHabits = ref<Habit[]>([]);
 const goalsLoading = ref(false);
-const goalsError = ref('');
+const goalLoadError = ref('');
+const habitLoadError = ref('');
+const goalsError = computed(() => goalLoadError.value || habitLoadError.value);
 let refreshTimer: number | null = null;
 let settleRefreshTimer: number | null = null;
 let refreshTaskUseCache = true;
 let latestLoadId = 0;
+let latestFocusReadId = 0;
+let latestHabitReadId = 0;
 let mountedConsumers = 0;
 const unsubscribers: Array<() => void> = [];
 
@@ -51,6 +65,25 @@ export const useGoals = () => {
       : translate('goalPanel.noScopeSelected', translate('goalPanel.noDocumentSelected'));
   };
 
+  const refreshGoalHabits = async (goals: Goal[], loadId: number) => {
+    const readId = ++latestHabitReadId;
+    if (!goals.some(goal => goal.progressMode === 'habit')) {
+      habitLoadError.value = '';
+      return;
+    }
+    try {
+      const habits = await getHabits({ strict: true });
+      if (loadId !== latestLoadId || readId !== latestHabitReadId) return;
+      goalHabits.value = habits;
+      habitLoadError.value = '';
+      publishGoalItems();
+    } catch (error) {
+      if (loadId !== latestLoadId || readId !== latestHabitReadId) return;
+      // Retain the last good snapshot and let other goal sources keep loading.
+      habitLoadError.value = error instanceof Error ? error.message : translate('goalPanel.loadFailed');
+    }
+  };
+
   const loadGoalsData = async (options: { taskUseCache?: boolean } = {}) => {
     // Goal progress must reflect the current document contents. The persisted
     // task cache can be up to ten minutes old and otherwise leaves every goal
@@ -58,7 +91,7 @@ export const useGoals = () => {
     const { taskUseCache = false } = options;
     const loadId = ++latestLoadId;
     goalsLoading.value = true;
-    goalsError.value = '';
+    goalLoadError.value = '';
 
     try {
       const goalsPromise = loadGoals();
@@ -78,6 +111,8 @@ export const useGoals = () => {
       // separate repository. Publish definitions immediately so goal badges do
       // not wait for the more expensive full task scan used for progress.
       goalDefinitions.value = nextGoals;
+      publishGoalItems(nextGoals);
+      const habitsPromise = refreshGoalHabits(nextGoals, loadId);
       const tasks = await tasksPromise;
 
       if (loadId !== latestLoadId) {
@@ -85,7 +120,30 @@ export const useGoals = () => {
       }
 
       goalTasks.value = tasks;
-      goalItems.value = buildGoalProgressSummaries(nextGoals, tasks).map((summary) => ({
+      const focusReadId = ++latestFocusReadId;
+      const focusData = nextGoals.some(goal => goal.progressMode === 'focus')
+        ? await getFocusTimerData({ strict: true })
+        : { sessionRecords: focusSessionRecords.value };
+      if (loadId !== latestLoadId) return;
+      if (focusReadId === latestFocusReadId) focusSessionRecords.value = focusData.sessionRecords;
+      publishGoalItems(nextGoals, tasks);
+
+      // The document picker needs a separate notebook/SQL scan, but the goal
+      // overview only needs definitions and tasks.
+      void loadGoalScopeDocuments(tasks).then((nextGoalDocuments) => {
+        if (loadId === latestLoadId) goalDocuments.value = nextGoalDocuments;
+      }).catch(error => console.error('[Goals] Document scope refresh failed', error));
+      await habitsPromise;
+    } catch (error) {
+      if (loadId !== latestLoadId) return;
+      goalLoadError.value = error instanceof Error ? error.message : translate('goalPanel.loadFailed');
+    } finally {
+      if (loadId === latestLoadId) goalsLoading.value = false;
+    }
+  };
+
+  const publishGoalItems = (goals = goalDefinitions.value, tasks = goalTasks.value) => {
+    const toGoalItem = (summary: ReturnType<typeof buildGoalProgressSummaries>[number]): GoalListItem => ({
         ...summary.goal,
         documentCount: summary.documentCount,
         taskMemberCount: summary.taskMemberCount,
@@ -95,27 +153,38 @@ export const useGoals = () => {
         completedTasks: summary.completedTasks,
         remainingTasks: Math.max(0, summary.totalTasks - summary.completedTasks),
         progressPercent: summary.progressPercent,
+        progressCurrent: summary.progressCurrent,
+        progressTarget: summary.progressTarget,
+        progressUnit: summary.progressUnit,
+        todayProgress: summary.todayProgress,
+        focusMinutes: summary.focusMinutes,
+        derivedFromSubgoals: summary.derivedFromSubgoals,
+        habitMissing: summary.habitMissing,
+        subgoals: summary.subgoals.map(toGoalItem),
         status: summary.status
-      }));
-
-      // The document picker needs a separate notebook/SQL scan, but the goal
-      // overview only needs definitions and tasks. Do not hold the first paint
-      // of the overview until that auxiliary data is ready.
-      void loadGoalScopeDocuments(tasks).then((nextGoalDocuments) => {
-        if (loadId === latestLoadId) {
-          goalDocuments.value = nextGoalDocuments;
-        }
       });
-    } catch (error) {
-      if (loadId !== latestLoadId) {
-        return;
-      }
-      goalsError.value = error instanceof Error ? error.message : translate('goalPanel.loadFailed');
-    } finally {
-      if (loadId === latestLoadId) {
-        goalsLoading.value = false;
-      }
-    }
+    goalItems.value = buildGoalProgressSummaries(goals, tasks, focusSessionRecords.value, goalHabits.value)
+      .filter(summary => !summary.goal.parentGoalId)
+      .map(toGoalItem);
+  };
+
+  const refreshGoalProgress = async () => {
+    // Invalidate older scans which may have read before a progress mutation.
+    const loadId = ++latestLoadId;
+    const nextGoals = await loadGoals({ strict: true });
+    if (loadId !== latestLoadId) return;
+    goalDefinitions.value = nextGoals;
+    goalLoadError.value = '';
+    publishGoalItems();
+    const focusReadId = ++latestFocusReadId;
+    const [data] = await Promise.all([
+      nextGoals.some(goal => goal.progressMode === 'focus') ? getFocusTimerData({ strict: true }) : null,
+      refreshGoalHabits(nextGoals, loadId)
+    ]);
+    if (loadId !== latestLoadId) return;
+    if (data && focusReadId === latestFocusReadId) focusSessionRecords.value = data.sessionRecords;
+    goalsLoading.value = false;
+    publishGoalItems();
   };
 
   const refreshGoalDocuments = async (options: { taskUseCache?: boolean } = {}) => {
@@ -166,7 +235,7 @@ export const useGoals = () => {
   };
 
   const saveGoalDefinitions = async (goals: Goal[]) => {
-    await saveGoals(goals);
+    await saveGoals(goals, { preserveProgress: true });
     await loadGoalsData({ taskUseCache: false });
   };
 
@@ -186,8 +255,22 @@ export const useGoals = () => {
       return;
     }
     unsubscribers.push(
-      eventBus.on(Events.GOALS_UPDATED, () => {
-        scheduleRefresh(false);
+      eventBus.on(Events.HABITS_UPDATED, (payload?: { habits?: Habit[] }) => {
+        if (Array.isArray(payload?.habits)) {
+          latestHabitReadId++;
+          goalHabits.value = payload.habits;
+          habitLoadError.value = '';
+          publishGoalItems();
+          return;
+        }
+        void refreshGoalHabits(goalDefinitions.value, latestLoadId);
+      }),
+      eventBus.on(Events.GOALS_UPDATED, (payload) => {
+        if (Array.isArray(payload?.goals)) {
+          goalDefinitions.value = payload.goals;
+          publishGoalItems();
+        }
+        scheduleRefresh(true);
       }),
       eventBus.on(Events.TASK_CHANGED, () => {
         scheduleRefresh(false);
@@ -213,6 +296,35 @@ export const useGoals = () => {
       })
     );
 
+    const handleFocusSession = () => {
+      const readId = ++latestFocusReadId;
+      void getFocusTimerData({ strict: true }).then(data => {
+        if (readId !== latestFocusReadId) return;
+        focusSessionRecords.value = data.sessionRecords;
+        publishGoalItems();
+      }).catch(error => {
+        if (readId === latestFocusReadId) goalLoadError.value = error instanceof Error ? error.message : translate('goalPanel.loadFailed');
+      });
+    };
+    window.addEventListener('pinch-focus-session', handleFocusSession);
+    unsubscribers.push(() => window.removeEventListener('pinch-focus-session', handleFocusSession));
+
+    const refreshVisible = () => {
+      if (document.visibilityState === 'visible') void refreshGoalProgress().catch(error => {
+        goalLoadError.value = error instanceof Error ? error.message : translate('goalPanel.loadFailed');
+      });
+    };
+    document.addEventListener('visibilitychange', refreshVisible);
+    unsubscribers.push(() => document.removeEventListener('visibilitychange', refreshVisible));
+    let midnightTimer: number;
+    const scheduleMidnight = () => {
+      const now = new Date();
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      midnightTimer = window.setTimeout(() => { publishGoalItems(); scheduleMidnight(); }, midnight.getTime() - now.getTime() + 50);
+    };
+    scheduleMidnight();
+    unsubscribers.push(() => window.clearTimeout(midnightTimer));
+
     // Render from the same recent task snapshot used by the calendar first.
     // A fresh scan follows immediately so goal progress is still reconciled
     // with the current document contents in the background.
@@ -225,6 +337,9 @@ export const useGoals = () => {
     if (mountedConsumers !== 0) {
       return;
     }
+    latestLoadId++;
+    latestFocusReadId++;
+    latestHabitReadId++;
     unsubscribers.splice(0).forEach(unsubscribe => unsubscribe());
     if (refreshTimer !== null && typeof window !== 'undefined') {
       clearTimeout(refreshTimer);
@@ -241,9 +356,12 @@ export const useGoals = () => {
     goalDocuments,
     goalTasks,
     goalItems,
+    focusSessionRecords,
+    goalHabits,
     goalsLoading,
     goalsError,
     loadGoalsData,
+    refreshGoalProgress,
     refreshGoalDocuments,
     saveGoalDefinitions,
     saveGoalDefinition,

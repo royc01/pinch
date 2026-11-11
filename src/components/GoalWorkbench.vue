@@ -21,19 +21,20 @@
       <div v-else class="goal-focus-grid">
         <article v-for="goal in focusGoals" :key="goal.id" class="goal-workbench-item goal-focus-card" :data-focus-goal-id="goal.id">
           <div class="goal-workbench-item-head">
-            <button type="button" class="goal-workbench-name" :title="plainName(goal)" @click="emit('open-detail', goal.id)">
+            <button type="button" class="goal-workbench-name ariaLabel" :aria-label="plainName(goal)" @click="emit('open-detail', goal.id)">
               <EmojiIcon v-if="goal.emoji" class="goal-workbench-icon" :value="goal.emoji" aria-hidden="true" /><span>{{ plainName(goal) }}</span>
             </button>
             <strong>{{ goal.progressPercent }}%</strong>
-            <button type="button" class="goal-focus-toggle is-focused" :aria-label="focusToggleLabel(goal)" :title="focusToggleLabel(goal)" :aria-pressed="true" @click="toggleFocusGoal(goal)"><Icon name="star" width="14" height="14" aria-hidden="true" /></button>
+            <button type="button" class="goal-focus-toggle is-focused ariaLabel" :aria-label="focusToggleLabel(goal)" :aria-pressed="true" @click="toggleFocusGoal(goal)"><Icon name="star" width="14" height="14" aria-hidden="true" /></button>
           </div>
-          <div class="goal-workbench-track" role="progressbar" :aria-label="plainName(goal)" :aria-valuenow="goal.progressPercent" aria-valuemin="0" aria-valuemax="100"><span :style="{ width: `${goal.progressPercent}%` }"></span></div>
+          <div class="goal-workbench-track ariaLabel" role="progressbar" :aria-label="goal.derivedFromSubgoals ? t('goalPanel.subgoalProgressHint') : plainName(goal)" :aria-valuenow="goal.progressPercent" aria-valuemin="0" aria-valuemax="100"><span :style="{ width: `${goal.progressPercent}%` }"></span></div>
           <small>{{ deadlineLabel(goal) }}</small>
           <button v-if="focusNextTask(goal.id)" type="button" class="goal-focus-next-task" @click="emit('open-task', focusNextTask(goal.id)!)">{{ formatTemplate('personalStats.goalFocusNextTask', { title: getTaskTitlePlainText(focusNextTask(goal.id)!.title) }) }}</button>
           <div class="goal-workbench-footer">
-            <small>{{ formatTemplate('personalStats.goalTasksTemplate', { completed: goal.completedTasks, total: goal.totalTasks }) }}</small>
-            <button v-if="goal.status !== 'empty'" type="button" @click="emit('open-goal', goal)">{{ t('personalStats.goalViewTasks') }}</button>
-            <button type="button" class="goal-add-task" @click="emit('create-task', goal.id)">{{ t('personalStats.goalAddTask') }}</button>
+            <small>{{ goalProgressLabel(goal) }}</small>
+            <button v-if="goal.progressMode === 'habit'" type="button" @click="openHabit(goal)">{{ t('goalPanel.openHabit') }}</button>
+              <button v-else-if="goal.status !== 'empty'" type="button" @click="emit('open-goal', goal)">{{ t('personalStats.goalViewTasks') }}</button>
+            <button v-if="goal.progressMode !== 'habit'" type="button" class="goal-add-task" @click="emit('create-task', goal.id)">{{ t('personalStats.goalAddTask') }}</button>
           </div>
         </article>
       </div>
@@ -48,22 +49,23 @@
         <div v-else class="goal-workbench-list">
           <div v-for="goal in group.items.slice(0, expanded[group.id] ? undefined : 5)" :key="goal.id" class="goal-workbench-item" :data-goal-id="goal.id">
             <div class="goal-workbench-item-head">
-              <button type="button" class="goal-workbench-name" :title="plainName(goal)" @click="emit('open-detail', goal.id)">
+              <button type="button" class="goal-workbench-name ariaLabel" :aria-label="plainName(goal)" @click="emit('open-detail', goal.id)">
                 <EmojiIcon v-if="goal.emoji" class="goal-workbench-icon" :value="goal.emoji" aria-hidden="true" />
                 <span>{{ plainName(goal) }}</span>
               </button>
               <strong>{{ goal.progressPercent }}%</strong>
-              <button v-if="goal.status !== 'completed'" type="button" class="goal-focus-toggle" :class="{ 'is-focused': isFocused(goal.id) }" :aria-label="focusToggleLabel(goal)" :title="focusToggleLabel(goal)" :aria-pressed="isFocused(goal.id)" :disabled="!isFocused(goal.id) && focusGoals.length >= 3" @click="toggleFocusGoal(goal)"><Icon name="star" width="14" height="14" aria-hidden="true" /></button>
+              <button v-if="goal.status !== 'completed'" type="button" class="goal-focus-toggle ariaLabel" :class="{ 'is-focused': isFocused(goal.id) }" :aria-label="focusToggleLabel(goal)" :aria-pressed="isFocused(goal.id)" :disabled="!isFocused(goal.id) && focusGoals.length >= 3" @click="toggleFocusGoal(goal)"><Icon name="star" width="14" height="14" aria-hidden="true" /></button>
             </div>
-            <div class="goal-workbench-track" role="progressbar" :aria-label="plainName(goal)" :aria-valuenow="goal.progressPercent" aria-valuemin="0" aria-valuemax="100"><span :style="{ width: `${goal.progressPercent}%` }"></span></div>
+            <div class="goal-workbench-track ariaLabel" role="progressbar" :aria-label="goal.derivedFromSubgoals ? t('goalPanel.subgoalProgressHint') : plainName(goal)" :aria-valuenow="goal.progressPercent" aria-valuemin="0" aria-valuemax="100"><span :style="{ width: `${goal.progressPercent}%` }"></span></div>
             <div class="goal-workbench-deadline" :class="{ 'is-overdue': goal.status !== 'completed' && (deadlineDays(goal) ?? 0) < 0, 'is-today': goal.status !== 'completed' && deadlineDays(goal) === 0 }">
               <small>{{ deadlineLabel(goal) }}</small>
               <small v-if="goal.status === 'empty'">{{ t('personalStats.goalStatusPending') }}</small>
             </div>
             <div class="goal-workbench-footer">
-              <small>{{ formatTemplate('personalStats.goalTasksTemplate', { completed: goal.completedTasks, total: goal.totalTasks }) }}</small>
-              <button v-if="goal.status !== 'empty'" type="button" @click="emit('open-goal', goal)">{{ t('personalStats.goalViewTasks') }}</button>
-              <button type="button" class="goal-add-task" @click="emit('create-task', goal.id)">{{ t('personalStats.goalAddTask') }}</button>
+              <small>{{ goalProgressLabel(goal) }}</small>
+              <button v-if="goal.progressMode === 'habit'" type="button" @click="openHabit(goal)">{{ t('goalPanel.openHabit') }}</button>
+              <button v-else-if="goal.status !== 'empty'" type="button" @click="emit('open-goal', goal)">{{ t('personalStats.goalViewTasks') }}</button>
+              <button v-if="goal.progressMode !== 'habit'" type="button" class="goal-add-task" @click="emit('create-task', goal.id)">{{ t('personalStats.goalAddTask') }}</button>
             </div>
             <small class="goal-workbench-scope">{{ scopeLabel(goal) }}</small>
           </div>
@@ -83,7 +85,7 @@
       <p v-else-if="!nextActions.length" class="goal-workbench-empty">{{ t('personalStats.goalNoNextActions') }}</p>
       <div v-else class="goal-next-actions-list">
         <article v-for="entry in nextActions.slice(0, showAllActions ? undefined : 5)" :key="entry.goal.id" class="goal-next-action" :data-goal-id="entry.goal.id" :aria-busy="!!entry.task && pendingTaskIds.includes(entry.task.id)">
-          <button type="button" class="goal-next-action-goal goal-workbench-name" :title="plainName(entry.goal)" @click="emit('open-detail', entry.goal.id)">
+          <button type="button" class="goal-next-action-goal goal-workbench-name ariaLabel" :aria-label="plainName(entry.goal)" @click="emit('open-detail', entry.goal.id)">
             <EmojiIcon v-if="entry.goal.emoji" class="goal-workbench-icon" :value="entry.goal.emoji" aria-hidden="true" />
             <span>{{ plainName(entry.goal) }}</span>
           </button>
@@ -92,9 +94,10 @@
               <button type="button" class="goal-next-action-task" @click="emit('open-task', entry.task)">{{ getTaskTitlePlainText(entry.task.title) }}</button>
               <div class="goal-next-action-meta"><small :class="{ 'is-overdue': entry.reason === 'overdue' }">{{ t(reasonKeys[entry.reason!]) }}</small><small v-if="entry.task.dueDate">{{ entry.task.dueDate }} {{ entry.task.dueTime }}</small></div>
             </template>
+            <small v-else-if="entry.goal.progressMode === 'habit'">{{ scopeLabel(entry.goal) }}</small>
             <small v-else>{{ t(entry.goal.status === 'empty' ? 'personalStats.goalStartWithTask' : 'personalStats.goalNoActionableTask') }}</small>
           </div>
-          <div class="goal-next-action-buttons"><slot v-if="entry.task" name="task-actions" :task="entry.task" :goal="entry.goal" /><button type="button" class="goal-add-task" @click="emit('create-task', entry.goal.id)">{{ t('personalStats.goalAddTask') }}</button></div>
+          <div class="goal-next-action-buttons"><slot v-if="entry.task" name="task-actions" :task="entry.task" :goal="entry.goal" /><button v-if="entry.goal.progressMode === 'habit'" type="button" @click="openHabit(entry.goal)">{{ t('goalPanel.openHabit') }}</button><button v-else type="button" class="goal-add-task" @click="emit('create-task', entry.goal.id)">{{ t('personalStats.goalAddTask') }}</button></div>
           <slot v-if="entry.task" name="task-details" :task="entry.task" :goal="entry.goal" />
         </article>
       </div>
@@ -112,7 +115,7 @@
       <div v-else class="goal-weekly-list">
         <article v-for="entry in weeklyProgress.entries.slice(0, showAllWeekly ? undefined : 5)" :key="entry.goal.id" class="goal-workbench-item goal-weekly-entry" :data-weekly-goal-id="entry.goal.id">
           <div class="goal-workbench-item-head">
-            <button type="button" class="goal-workbench-name" :title="plainName(entry.goal)" @click="emit('open-detail', entry.goal.id)"><EmojiIcon v-if="entry.goal.emoji" class="goal-workbench-icon" :value="entry.goal.emoji" aria-hidden="true" /><span>{{ plainName(entry.goal) }}</span></button>
+            <button type="button" class="goal-workbench-name ariaLabel" :aria-label="plainName(entry.goal)" @click="emit('open-detail', entry.goal.id)"><EmojiIcon v-if="entry.goal.emoji" class="goal-workbench-icon" :value="entry.goal.emoji" aria-hidden="true" /><span>{{ plainName(entry.goal) }}</span></button>
             <small>{{ formatTemplate('personalStats.goalWeeklyCompleted', { count: entry.tasks.length }) }}</small>
             <button type="button" class="goal-weekly-detail-toggle" :aria-expanded="expandedWeeklyIds.includes(entry.goal.id)" @click="toggleWeeklyDetails(entry.goal.id)">{{ t(expandedWeeklyIds.includes(entry.goal.id) ? 'personalStats.collapseCardList' : 'personalStats.goalWeeklyDetails') }}</button>
           </div>
@@ -139,6 +142,8 @@ import Icon from './Icon.vue';
 import type { Task } from '@/api';
 import { buildGoalNextActions, buildGoalWeeklyProgress, type GoalActionReason } from '@/utils/personalStatsGoalActions';
 import { formatSummaryDateKey } from '@/utils/personalStatsSummary';
+import { formatGoalValue, goalDisplayUnit } from '@/utils/goalProgressValues';
+import { eventBus, Events } from '@/utils/eventBus';
 
 const props = withDefaults(defineProps<{ goals: GoalListItem[]; todayKey: string; tasks?: Task[]; tasksLoading?: boolean; pendingTaskIds?: string[] }>(), { tasks: () => [], tasksLoading: false, pendingTaskIds: () => [] });
 const emit = defineEmits<{
@@ -166,12 +171,12 @@ function parseFocusIds(raw: string | null): string[] {
   } catch { return []; }
 }
 const focusIds = ref<string[]>((() => { try { return parseFocusIds(window.localStorage.getItem(FOCUS_GOALS_KEY)); } catch { return []; } })());
-const focusGoals = computed(() => focusIds.value.map(id => props.goals.find(goal => goal.id === id && goal.status !== 'completed')).filter((goal): goal is GoalListItem => !!goal));
+const focusGoals = computed(() => focusIds.value.map(id => props.goals.find(goal => goal.id === id && goal.status !== 'completed' && goal.paused !== true)).filter((goal): goal is GoalListItem => !!goal));
 function isFocused(id: string): boolean { return focusGoals.value.some(goal => goal.id === id); }
 function focusRank(id: string): number { const index = focusGoals.value.findIndex(goal => goal.id === id); return index >= 0 ? index : 3; }
 function focusToggleLabel(goal: GoalListItem): string { return formatTemplate(isFocused(goal.id) ? 'personalStats.goalFocusRemove' : 'personalStats.goalFocusAdd', { name: plainName(goal) }); }
 function toggleFocusGoal(goal: GoalListItem): void {
-  if (goal.status === 'completed') return;
+  if (goal.status === 'completed' || goal.paused === true) return;
   try {
     // Read the latest saved selection so multiple workbench windows do not
     // overwrite each other's pins. Drop inactive IDs only during an explicit edit.
@@ -199,7 +204,7 @@ function completionLabel(task: Task): string {
 const reasonKeys: Record<GoalActionReason, string> = { overdue: 'personalStats.goalActionOverdue', 'in-progress': 'taskManager.statusInProgress', upcoming: 'personalStats.goalActionUpcoming', pending: 'personalStats.goalActionPending' };
 const completedCount = computed(() => props.goals.filter(goal => goal.status === 'completed').length);
 const activeProgress = computed(() => {
-  const active = props.goals.filter(goal => goal.status !== 'completed');
+  const active = props.goals.filter(goal => goal.status !== 'completed' && goal.paused !== true);
   return active.length ? Math.round(active.reduce((sum, goal) => sum + goal.progressPercent, 0) / active.length) : 0;
 });
 
@@ -229,9 +234,9 @@ function compareActive(left: GoalListItem, right: GoalListItem): number {
     || left.name.localeCompare(right.name);
 }
 const groups = computed(() => [
-  { id: 'attention' as const, titleKey: 'personalStats.goalAttentionTitle', scopeKey: 'personalStats.goalAttentionScope', emptyKey: 'personalStats.goalNoAttention', items: props.goals.filter(isAttention).sort(compareActive) },
-  { id: 'progress' as const, titleKey: 'personalStats.goalProgressTitle', scopeKey: 'personalStats.goalProgressScope', emptyKey: 'personalStats.goalNoProgress', items: props.goals.filter(goal => goal.status === 'in-progress' && !isAttention(goal)).sort(compareActive) },
-  { id: 'pending' as const, titleKey: 'personalStats.goalStatusPending', scopeKey: 'personalStats.goalPendingScope', emptyKey: 'personalStats.goalNoPending', items: props.goals.filter(goal => goal.status === 'empty' && !isAttention(goal)).sort(compareActive) },
+  { id: 'attention' as const, titleKey: 'personalStats.goalAttentionTitle', scopeKey: 'personalStats.goalAttentionScope', emptyKey: 'personalStats.goalNoAttention', items: props.goals.filter(goal => goal.paused !== true && isAttention(goal)).sort(compareActive) },
+  { id: 'progress' as const, titleKey: 'personalStats.goalProgressTitle', scopeKey: 'personalStats.goalProgressScope', emptyKey: 'personalStats.goalNoProgress', items: props.goals.filter(goal => goal.paused !== true && goal.status === 'in-progress' && !isAttention(goal)).sort(compareActive) },
+  { id: 'pending' as const, titleKey: 'personalStats.goalStatusPending', scopeKey: 'personalStats.goalPendingScope', emptyKey: 'personalStats.goalNoPending', items: props.goals.filter(goal => goal.paused !== true && goal.status === 'empty' && !isAttention(goal)).sort(compareActive) },
   { id: 'completed' as const, titleKey: 'taskManager.statusCompleted', scopeKey: 'personalStats.goalCompletedScope', emptyKey: 'personalStats.goalNoCompleted', items: props.goals.filter(goal => goal.status === 'completed').sort((left, right) => (left.order ?? 0) - (right.order ?? 0) || left.name.localeCompare(right.name)) }
 ]);
 function plainName(goal: GoalListItem): string { return getTaskTitlePlainText(goal.name); }
@@ -243,10 +248,24 @@ function deadlineLabel(goal: GoalListItem): string {
   return `${goal.dueDate} · ${relative}`;
 }
 function scopeLabel(goal: GoalListItem): string {
+  if (goal.subgoals?.length) return `${goal.subgoals.length} ${t('goalPanel.subgoalLabel')}`;
+  if (goal.progressMode === 'habit') return t(goal.habitMissing ? 'goalPanel.habitMissing' : 'goalPanel.habitProgressHint');
   const parts = [];
   if (goal.documentCount > 0) parts.push(formatTemplate('personalStats.goalDocumentsTemplate', { count: goal.documentCount }));
   if (goal.taskMemberCount > 0) parts.push(formatTemplate('personalStats.goalDirectTasksTemplate', { count: goal.taskMemberCount }));
   return parts.join(' · ') || t('personalStats.goalNoScope');
+}
+function openHabit(goal: GoalListItem): void {
+  if (!goal.habitId || goal.habitMissing) { emit('open-manager'); return; }
+  eventBus.emit(Events.HABIT_TRACKER_PANEL_OPEN_REQUEST, { target: 'habit-detail', habitId: goal.habitId });
+}
+function goalProgressLabel(goal: GoalListItem): string {
+  if (goal.derivedFromSubgoals && goal.progressUnit === '%') return `${formatGoalValue(goal.progressCurrent)}%`;
+  if (goal.derivedFromSubgoals || (goal.progressMode || 'tasks') !== 'tasks') {
+    const unit = goalDisplayUnit(goal, t);
+    return `${formatGoalValue(goal.progressCurrent)}/${formatGoalValue(goal.progressTarget)}${unit ? ` ${unit}` : ''}`;
+  }
+  return formatTemplate('personalStats.goalTasksTemplate', { completed: goal.completedTasks, total: goal.totalTasks });
 }
 </script>
 

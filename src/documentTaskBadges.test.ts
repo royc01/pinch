@@ -157,7 +157,9 @@ describe('document task badges', () => {
     stop = createDocumentTaskBadges(plugin, openProperties, openDate);
     await settle();
     const [priority, due, tag] = chips('task');
-    expect(due.title).toContain('2026-11-27 16:30');
+    expect(due.classList.contains('ariaLabel')).toBe(true);
+    expect(due.hasAttribute('title')).toBe(false);
+    expect(due.getAttribute('aria-label')).toContain('2026-11-27 16:30');
     expect(due.getAttribute('aria-label')).toContain('在月视图查看');
     expect(due.getAttribute('role')).toBe('button');
     expect(due.tabIndex).toBe(0);

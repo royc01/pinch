@@ -9,6 +9,7 @@ import { eventBus, Events } from './utils/eventBus';
 import { setTaskGoalMembership, type GoalTaskSource } from './utils/goalTaskMembership';
 import { enqueueStorageMutation } from './storageMutationCoordinator';
 import { isMissingPluginStorageValue, isPluginLifecycleEndedError } from './utils/pluginStorage';
+import { isGoalProgressDate } from './utils/goalProgressValues';
 
 export interface GoalTaskMember {
   taskId: string;
@@ -18,6 +19,16 @@ export interface GoalTaskMember {
   rootId?: string;
   title?: string;
   addedAt?: string;
+}
+
+export type GoalProgressMode = 'tasks' | 'manual' | 'focus' | 'habit';
+
+export interface GoalProgressEntry {
+  id: string;
+  date: string;
+  value: number;
+  createdAt: string;
+  note?: string;
 }
 
 export interface Goal {
@@ -32,8 +43,27 @@ export interface Goal {
   excludedTaskMembers?: GoalTaskMember[];
   order?: number;
   dueDate?: string;
+  /** How this goal calculates its progress. Existing goals default to tasks. */
+  progressMode?: GoalProgressMode;
+  /** Current value for manual goals. For focus goals this is derived at runtime. */
+  progressCurrent?: number;
+  /** Target value for manual/focus goals. */
+  progressTarget?: number;
+  /** Optional unit displayed beside manual/focus values. */
+  progressUnit?: string;
+  /** Manual progress adjustments, retained for today's summary and history. */
+  progressEntries?: GoalProgressEntry[];
+  /** Paused goals keep their progress but are excluded from active views. */
+  paused?: boolean;
   createdAt?: string;
   updatedAt?: string;
+  /** Optional one-level parent goal. Child goals roll up into their parent. */
+  parentGoalId?: string;
+  habitId?: string;
+  habitProgressMetric?: 'days' | 'checkins';
+  /** Inclusive local calendar dates; absent bounds include all recorded history. */
+  habitStartDate?: string;
+  habitEndDate?: string;
 }
 
 interface GoalStorage {
@@ -43,7 +73,7 @@ interface GoalStorage {
 }
 
 const GOALS_STORAGE_KEY = 'Pinch-goals.json';
-const GOALS_STORAGE_VERSION = 3;
+const GOALS_STORAGE_VERSION = 5;
 
 let goalsCache: Goal[] | null = null;
 let goalsReadFailure: Error | null = null;
@@ -57,7 +87,16 @@ function cloneGoal(goal: Goal): Goal {
     taskMembers: goal.taskMembers ? goal.taskMembers.map(member => ({ ...member })) : undefined,
     excludedTaskMembers: goal.excludedTaskMembers
       ? goal.excludedTaskMembers.map(member => ({ ...member }))
-      : undefined
+      : undefined,
+    progressMode: goal.progressMode || 'tasks',
+    progressCurrent: typeof goal.progressCurrent === 'number' ? goal.progressCurrent : undefined,
+    progressTarget: typeof goal.progressTarget === 'number' ? goal.progressTarget : undefined,
+    progressUnit: goal.progressUnit,
+    progressEntries: goal.progressEntries
+      ? goal.progressEntries.map(entry => ({ ...entry }))
+      : undefined,
+    paused: goal.paused === true ? true : undefined,
+    parentGoalId: goal.parentGoalId
   };
 }
 
@@ -205,6 +244,25 @@ function normalizeGoalTaskMembers(input: unknown): GoalTaskMember[] {
   return normalized;
 }
 
+function normalizeGoalProgressEntries(input: unknown): GoalProgressEntry[] {
+  if (!Array.isArray(input)) return [];
+  return input.flatMap((raw, index) => {
+    if (!raw || typeof raw !== 'object') return [];
+    const entry = raw as Record<string, unknown>;
+    const date = typeof entry.date === 'string' ? entry.date.trim() : '';
+    const value = typeof entry.value === 'number' ? entry.value : Number(entry.value);
+    if (!isGoalProgressDate(date) || !Number.isFinite(value) || value === 0) return [];
+    const id = typeof entry.id === 'string' && entry.id.trim()
+      ? entry.id.trim()
+      : `progress-${date}-${index}`;
+    const createdAt = typeof entry.createdAt === 'string' && entry.createdAt.trim()
+      ? entry.createdAt.trim()
+      : new Date().toISOString();
+    const note = typeof entry.note === 'string' && entry.note.trim() ? entry.note.trim() : undefined;
+    return [{ id, date, value, createdAt, note }];
+  });
+}
+
 function resolveLegacyGoalMembers(
   raw: Record<string, unknown>,
   legacyGroupsById: Map<string, DocumentGroup>
@@ -241,6 +299,21 @@ function normalizeGoal(input: unknown, legacyGroupsById: Map<string, DocumentGro
     : resolveLegacyGoalMembers(raw, legacyGroupsById);
 
   const dueDate = typeof raw.dueDate === 'string' ? raw.dueDate.trim() : '';
+  const parentGoalId = typeof raw.parentGoalId === 'string' && raw.parentGoalId.trim()
+    ? raw.parentGoalId.trim()
+    : undefined;
+  const progressMode = raw.progressMode === 'manual' || raw.progressMode === 'focus' || raw.progressMode === 'habit'
+    ? raw.progressMode
+    : 'tasks';
+  const progressCurrent = typeof raw.progressCurrent === 'number'
+    ? raw.progressCurrent
+    : Number(raw.progressCurrent);
+  const progressTarget = typeof raw.progressTarget === 'number'
+    ? raw.progressTarget
+    : Number(raw.progressTarget);
+  const progressUnit = typeof raw.progressUnit === 'string' && raw.progressUnit.trim()
+    ? raw.progressUnit.trim()
+    : undefined;
   return {
     id,
     name,
@@ -252,8 +325,19 @@ function normalizeGoal(input: unknown, legacyGroupsById: Map<string, DocumentGro
     excludedTaskMembers: normalizeGoalTaskMembers(raw.excludedTaskMembers),
     order: typeof raw.order === 'number' && Number.isFinite(raw.order) ? raw.order : undefined,
     dueDate: dueDate || undefined,
+    progressMode,
+    progressCurrent: Number.isFinite(progressCurrent) && progressCurrent >= 0 ? progressCurrent : undefined,
+    progressTarget: Number.isFinite(progressTarget) && progressTarget > 0 ? progressTarget : undefined,
+    progressUnit,
+    progressEntries: normalizeGoalProgressEntries(raw.progressEntries),
+    paused: raw.paused === true,
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : undefined,
-    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined,
+    parentGoalId,
+    habitId: typeof raw.habitId === 'string' ? raw.habitId.trim() || undefined : undefined,
+    habitProgressMetric: raw.habitProgressMetric === 'checkins' ? 'checkins' : 'days',
+    habitStartDate: typeof raw.habitStartDate === 'string' && isGoalProgressDate(raw.habitStartDate) ? raw.habitStartDate : undefined,
+    habitEndDate: typeof raw.habitEndDate === 'string' && isGoalProgressDate(raw.habitEndDate) ? raw.habitEndDate : undefined
   };
 }
 
@@ -379,6 +463,53 @@ function assertValidGoals(input: unknown): asserts input is unknown[] {
     if (goal.dueDate !== undefined && typeof goal.dueDate !== 'string') {
       throw new Error(`[Goals] Invalid dueDate for goal at index ${goalIndex}`);
     }
+    if (goal.progressMode !== undefined && goal.progressMode !== 'tasks' && goal.progressMode !== 'manual' && goal.progressMode !== 'focus' && goal.progressMode !== 'habit') {
+      throw new Error(`[Goals] Invalid progressMode for goal at index ${goalIndex}`);
+    }
+    if (goal.habitId !== undefined && (typeof goal.habitId !== 'string' || !goal.habitId.trim())) {
+      throw new Error(`[Goals] Invalid habitId for goal at index ${goalIndex}`);
+    }
+    if (goal.habitProgressMetric !== undefined && goal.habitProgressMetric !== 'days' && goal.habitProgressMetric !== 'checkins') {
+      throw new Error(`[Goals] Invalid habitProgressMetric for goal at index ${goalIndex}`);
+    }
+    for (const key of ['habitStartDate', 'habitEndDate']) {
+      if (goal[key] !== undefined && (typeof goal[key] !== 'string' || !isGoalProgressDate(goal[key] as string))) {
+        throw new Error(`[Goals] Invalid ${key} for goal at index ${goalIndex}`);
+      }
+    }
+    if (goal.habitStartDate && goal.habitEndDate && goal.habitStartDate > goal.habitEndDate) {
+      throw new Error(`[Goals] Invalid habit date range for goal at index ${goalIndex}`);
+    }
+    for (const key of ['progressCurrent', 'progressTarget']) {
+      if (goal[key] !== undefined && (typeof goal[key] !== 'number' || !Number.isFinite(goal[key] as number) || (key === 'progressTarget' && (goal[key] as number) <= 0) || (key === 'progressCurrent' && (goal[key] as number) < 0))) {
+        throw new Error(`[Goals] Invalid ${key} for goal at index ${goalIndex}`);
+      }
+    }
+    if (goal.progressUnit !== undefined && typeof goal.progressUnit !== 'string') {
+      throw new Error(`[Goals] Invalid progressUnit for goal at index ${goalIndex}`);
+    }
+    if (goal.paused !== undefined && typeof goal.paused !== 'boolean') {
+      throw new Error(`[Goals] Invalid paused for goal at index ${goalIndex}`);
+    }
+    if (goal.parentGoalId !== undefined && (typeof goal.parentGoalId !== 'string' || !goal.parentGoalId.trim())) {
+      throw new Error(`[Goals] Invalid parentGoalId for goal at index ${goalIndex}`);
+    }
+    if (goal.progressEntries !== undefined) {
+      if (!Array.isArray(goal.progressEntries)) {
+        throw new Error(`[Goals] Invalid progressEntries for goal at index ${goalIndex}`);
+      }
+      goal.progressEntries.forEach((entry, entryIndex) => {
+        if (!entry || typeof entry !== 'object' || typeof entry.id !== 'string' || !entry.id.trim()
+          || typeof entry.date !== 'string' || !isGoalProgressDate(entry.date)
+          || typeof entry.value !== 'number' || !Number.isFinite(entry.value) || entry.value === 0
+          || typeof entry.createdAt !== 'string') {
+          throw new Error(`[Goals] Invalid progress entry at index ${goalIndex}:${entryIndex}`);
+        }
+        if (entry.note !== undefined && typeof entry.note !== 'string') {
+          throw new Error(`[Goals] Invalid progress entry note at index ${goalIndex}:${entryIndex}`);
+        }
+      });
+    }
     for (const key of ['createdAt', 'updatedAt']) {
       if (goal[key] !== undefined && typeof goal[key] !== 'string') {
         throw new Error(`[Goals] Invalid ${key} for goal at index ${goalIndex}`);
@@ -447,10 +578,12 @@ async function persistGoals(goals: Goal[], emitEvent: boolean): Promise<Goal[]> 
     excludedDocumentKeys: goal.excludedDocumentKeys ? [...goal.excludedDocumentKeys] : undefined,
     taskMembers: cloneGoalTaskMembers(goal.taskMembers),
     excludedTaskMembers: cloneGoalTaskMembers(goal.excludedTaskMembers),
+    progressEntries: goal.progressEntries ? goal.progressEntries.map(entry => ({ ...entry })) : undefined,
     order: index,
     createdAt: goal.createdAt || nowIso,
     updatedAt: nowIso
   }));
+  assertValidGoals(normalizedGoals);
 
   const payload: GoalStorage = {
     version: GOALS_STORAGE_VERSION,
@@ -476,21 +609,54 @@ export function normalizeGoals(input: unknown, legacyGroups: DocumentGroup[] = [
 
   const legacyGroupsById = new Map(legacyGroups.map(group => [group.id, group]));
 
-  return input
+  const knownIds = new Set(input.flatMap(raw => raw && typeof raw === 'object' && typeof (raw as Record<string, unknown>).id === 'string'
+    ? [(raw as Record<string, unknown>).id as string]
+    : []));
+  const normalized = input
     .map(goal => normalizeGoal(goal, legacyGroupsById))
     .filter((goal): goal is Goal => goal !== null)
     .sort(compareGoals)
     .map((goal, index) => ({
       ...goal,
+      parentGoalId: goal.parentGoalId && knownIds.has(goal.parentGoalId) && goal.parentGoalId !== goal.id
+        ? goal.parentGoalId
+        : undefined,
       members: cloneGoalMembers(goal.members),
       taskMembers: cloneGoalTaskMembers(goal.taskMembers),
+      progressEntries: goal.progressEntries ? goal.progressEntries.map(entry => ({ ...entry })) : undefined,
       order: index
     }));
+
+  // Keep the hierarchy one level deep. A child of a child is promoted to the
+  // root so it remains visible and cannot create recursive rollups.
+  const childIds = new Set(normalized.filter(goal => goal.parentGoalId).map(goal => goal.id));
+  const oneLevelGoals = normalized.map(goal => ({
+    ...goal,
+    parentGoalId: goal.parentGoalId && !childIds.has(goal.parentGoalId) ? goal.parentGoalId : undefined
+  }));
+
+  // Keep each direct child beside its parent after a reload. The manager uses
+  // this order for its compact list view, while progress rollups still use the
+  // parentGoalId relation itself.
+  const childrenByParent = new Map<string, Goal[]>();
+  oneLevelGoals.forEach(goal => {
+    if (!goal.parentGoalId) return;
+    const children = childrenByParent.get(goal.parentGoalId) || [];
+    children.push(goal);
+    childrenByParent.set(goal.parentGoalId, children);
+  });
+  const grouped: Goal[] = [];
+  oneLevelGoals.forEach(goal => {
+    if (goal.parentGoalId) return;
+    grouped.push(goal);
+    grouped.push(...(childrenByParent.get(goal.id) || []));
+  });
+  return grouped.map((goal, index) => ({ ...goal, order: index }));
 }
 
-export async function loadGoals(): Promise<Goal[]> {
+export async function loadGoals(options: { strict?: boolean } = {}): Promise<Goal[]> {
   try {
-    let snapshot = await readAndNormalizeGoals(false);
+    let snapshot = await readAndNormalizeGoals(options.strict === true);
     goalsReadFailure = null;
 
     if (snapshot.needsMigration) {
@@ -517,19 +683,23 @@ export async function loadGoals(): Promise<Goal[]> {
     }
     const normalizedError = markGoalReadFailure(error);
     console.error('[Goals] loadGoals: read failed', error);
-    if (goalsCache) {
+    if (goalsCache && !options.strict) {
       return cloneGoals(goalsCache);
     }
     throw normalizedError;
   }
 }
 
-export async function saveGoals(goals: Goal[]): Promise<void> {
+export async function saveGoals(goals: Goal[], options: { preserveProgress?: boolean } = {}): Promise<void> {
   await enqueueGoalMutation(async () => {
     assertGoalsHealthy();
     try {
-      await readGoalStorage(true);
-      await persistGoals(goals, true);
+      const snapshot = await readAndNormalizeGoals(true);
+      const nextGoals = options.preserveProgress ? goals.map(goal => {
+        const latest = snapshot.goals.find(item => item.id === goal.id);
+        return latest ? { ...goal, progressCurrent: latest.progressCurrent, progressEntries: latest.progressEntries, paused: latest.paused } : goal;
+      }) : goals;
+      await persistGoals(nextGoals, true);
       goalsReadFailure = null;
     } catch (error) {
       markGoalReadFailure(error);
@@ -584,6 +754,48 @@ export async function removeGoal(goalId: string): Promise<Goal[]> {
       console.error('[Goals] removeGoal: failed to persist data', error);
       throw error;
     }
+  });
+}
+
+export type GoalProgressMutation =
+  | { type: 'record'; entry: GoalProgressEntry }
+  | { type: 'edit'; entry: GoalProgressEntry }
+  | { type: 'remove'; entryId: string }
+  | { type: 'pause'; paused: boolean };
+
+/** Read the latest goal inside the storage queue so windows cannot lose increments. */
+export async function mutateGoalProgress(goalId: string, mutation: GoalProgressMutation): Promise<Goal[]> {
+  return enqueueGoalMutation(async () => {
+    const snapshot = await readAndNormalizeGoals(true);
+    goalsReadFailure = null;
+    const goal = snapshot.goals.find(item => item.id === goalId);
+    if (!goal) throw new Error('[Goals] Goal no longer exists');
+    if (mutation.type === 'pause') {
+      goal.paused = mutation.paused;
+    } else {
+      if (goal.progressMode !== 'manual') throw new Error('[Goals] Goal does not use manual progress');
+      const entries = goal.progressEntries || [];
+      const baseValue = Math.max(0, (goal.progressCurrent || 0) - entries.reduce((sum, entry) => sum + entry.value, 0));
+      let nextEntries: GoalProgressEntry[];
+      if (mutation.type === 'remove') {
+        nextEntries = entries.filter(entry => entry.id !== mutation.entryId);
+      } else {
+        const entry = mutation.entry;
+        if (!isGoalProgressDate(entry.date) || !Number.isFinite(entry.value) || entry.value === 0 || !entry.id.trim()) {
+          throw new Error('[Goals] Invalid progress entry');
+        }
+        const existing = entries.some(item => item.id === entry.id);
+        if (mutation.type === 'record' && existing) return snapshot.goals;
+        if (mutation.type === 'edit' && !existing) throw new Error('[Goals] Entry no longer exists');
+        nextEntries = existing ? entries.map(item => item.id === entry.id ? { ...entry } : item) : [...entries, { ...entry }];
+      }
+      const current = baseValue + nextEntries.reduce((sum, entry) => sum + entry.value, 0);
+      if (current < 0) throw new Error('[Goals] Progress cannot be negative');
+      goal.progressEntries = nextEntries;
+      goal.progressCurrent = Number(current.toFixed(6));
+    }
+    // Write failures are retryable and do not poison read health.
+    return persistGoals(snapshot.goals, true);
   });
 }
 

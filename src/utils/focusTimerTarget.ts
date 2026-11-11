@@ -3,7 +3,7 @@ import { eventBus, Events } from '@/utils/eventBus';
 import { translate } from '@/composables/useI18n';
 
 export interface FocusTimerLinkedTarget {
-  type: 'habit' | 'task' | 'tag';
+  type: 'habit' | 'task' | 'tag' | 'goal';
   id: string;
   name: string;
   searchText?: string;
@@ -69,6 +69,10 @@ export function createTagFocusTarget(tag: Pick<Tag, 'id' | 'name' | 'icon' | 'co
 }
 
 export async function openFocusTimerLinkedTarget(target: FocusTimerLinkedTarget): Promise<boolean> {
+  if (target.type === 'goal') {
+    eventBus.emit(Events.HABIT_TRACKER_PANEL_OPEN_REQUEST, { target: 'goal', goalId: target.id });
+    return true;
+  }
   if (target.type === 'habit') {
     eventBus.emit(Events.HABIT_TRACKER_PANEL_OPEN_REQUEST, {
       target: 'habit-detail',

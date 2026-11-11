@@ -118,9 +118,8 @@
             >
               <span
                 v-if="isCalendarSubtask(task)"
-                class="calendar-subtask-marker"
-                :title="getCalendarSubtaskParentTitle(task)"
-                aria-label="sub"
+                class="calendar-subtask-marker ariaLabel"
+                :aria-label="getCalendarSubtaskParentTitle(task)"
               >sub</span>
               <span class="task-checkbox-wrapper" @click.stop="toggleTaskStatus(task, $event)">
                 <TaskCheckbox :checked="task.status === 'completed'" :status="task.status" :size="12" />
@@ -246,9 +245,8 @@
               >
                 <span
                   v-if="isCalendarSubtask(task)"
-                  class="calendar-subtask-marker"
-                  :title="getCalendarSubtaskParentTitle(task)"
-                  aria-label="sub"
+                  class="calendar-subtask-marker ariaLabel"
+                  :aria-label="getCalendarSubtaskParentTitle(task)"
                 >sub</span>
                 <div 
                   v-if="!isHabitTaskChip(task)"
@@ -384,7 +382,7 @@
                 @click="!isHabitTaskChip(task) && handleTaskClick(task, $event)"
                 @contextmenu="!isHabitTaskChip(task) && handleContextMenu($event, task)"
               >
-                <span v-if="isCalendarSubtask(task)" class="calendar-subtask-marker" :title="getCalendarSubtaskParentTitle(task)" aria-label="sub">sub</span>
+                <span v-if="isCalendarSubtask(task)" class="calendar-subtask-marker ariaLabel" :aria-label="getCalendarSubtaskParentTitle(task)">sub</span>
                 <span class="task-checkbox-wrapper" @click.stop="toggleTaskStatus(task, $event)">
                   <TaskCheckbox :checked="task.status === 'completed'" :status="task.status" :size="12" />
                 </span>
@@ -543,9 +541,8 @@
                 >
                   <span
                     v-if="isCalendarSubtask(item.task)"
-                    class="calendar-subtask-marker"
-                    :title="getCalendarSubtaskParentTitle(item.task)"
-                    aria-label="sub"
+                    class="calendar-subtask-marker ariaLabel"
+                    :aria-label="getCalendarSubtaskParentTitle(item.task)"
                   >sub</span>
                   <div 
                     class="timed-task-handle timed-task-handle-top"

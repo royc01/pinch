@@ -242,9 +242,9 @@
           >
             <span
               v-if="canReorderDocumentTabs"
-              class="document-tab-milestone-number"
+              class="document-tab-milestone-number ariaLabel"
               :style="{ '--document-tab-milestone-progress': `${getDocumentTabTaskProgress(option.value).percent}%` }"
-              :title="getDocumentTabTaskProgress(option.value).label"
+              :aria-label="getDocumentTabTaskProgress(option.value).label"
             >
               <span class="document-tab-milestone-label">
                 {{ getDocumentTabMilestoneNumber(option.value) }}
@@ -283,10 +283,10 @@
               v-for="row in documentScopeTreeRows"
               :key="row.key"
               type="button"
-              class="document-scope-picker-row"
+              class="document-scope-picker-row ariaLabel"
               :class="{ active: activeDocumentTabScope?.id === row.document.id && activeDocumentTabScope?.notebookId === row.document.notebookId }"
               :style="{ paddingLeft: `${12 + row.depth * 18}px` }"
-              :title="row.document.path || row.document.name"
+              :aria-label="row.document.path || row.document.name"
               @click="void selectDocumentTabScope(row.document)"
             >
               {{ row.document.name }}
@@ -1312,6 +1312,8 @@
       v-else-if="currentView === 'gantt'"
       :tasks="ganttViewTasks"
       :goals="goalDefinitions"
+      :habits="goalHabits"
+      :focus-sessions="focusSessionRecords"
       :task-groups="taskGroups"
       :group-mode="ganttGroupMode"
       :document-order="ganttDocumentSectionOrder"
@@ -1936,6 +1938,7 @@
         :show="showTaskScopeDialog"
       :notebooks="notebooks"
       :excluded-notebook-ids="excludedNotebookIds"
+      :hidden-notebook-ids="hiddenNotebookIds"
       :show-scope-tab="true"
       :auto-recognize-task-date="autoRecognizeTaskDate"
       :date-recognition-keywords="userSettings.taskManager.dateRecognitionKeywords"
@@ -2293,6 +2296,8 @@ const emit = defineEmits<{
 const { data: userSettings, loadSettings, updateSettings } = useUserSettings();
 const {
   goalDefinitions,
+  goalHabits,
+  focusSessionRecords,
   goalDocuments,
   goalTasks,
   goalItems,
@@ -2339,6 +2344,7 @@ const isGlobalDateRecognitionRunning = ref(false);
 const showTaskGroupDialog = ref(false);
 const taskGroupDialogAutoAdd = ref(false);
 const excludedNotebookIds = ref<string[]>([]);
+const hiddenNotebookIds = computed(() => userSettings.taskManager.hiddenNotebookIds || []);
 const skipSet = new Set<string>();
 const kanbanGroupModeOptions = [
   { value: 'status', text: t('taskManager.groupByStatus') },
@@ -4398,7 +4404,7 @@ const sourceOptions = computed(() => {
   ]);
   return [
   { value: 'all', text: t('taskManager.all') },
-  ...enabledNotebooks.value.map(nb => ({
+  ...enabledNotebooks.value.filter(nb => !hiddenNotebookIds.value.includes(nb.id)).map(nb => ({
     value: buildNotebookDocumentSource(nb.id),
     text: nb.name,
     icon: nb.icon
@@ -4421,6 +4427,18 @@ const sourceOptions = computed(() => {
     }))
   ];
 });
+watch([hiddenNotebookIds, kanbanFilterType, listFilterType, tableFilterType, ganttFilterType, calendarFilterType], () => {
+  const hiddenIds = new Set(hiddenNotebookIds.value);
+  for (const [source, document] of [
+    [kanbanFilterType, kanbanFilterDocument],
+    [listFilterType, listFilterDocument],
+    [tableFilterType, tableFilterDocument],
+    [ganttFilterType, ganttFilterDocument],
+    [calendarFilterType, calendarFilterDocument]
+  ]) {
+    resetSourceFilterIfNeeded(source, document, parsed => parsed.kind === 'notebook' && hiddenIds.has(parsed.id));
+  }
+}, { deep: true });
 const taskModalNotebooks = computed<TaskModalNotebook[]>(() =>
   enabledNotebooks.value.map(notebook => ({
     id: notebook.id,
@@ -6153,6 +6171,7 @@ async function handleTaskScopeSave(payload: TaskScopeDialogSavePayload) {
 
   await updateSettings('taskManager', {
     excludedNotebookIds: mergedExcludedNotebookIds,
+    hiddenNotebookIds: normalizeNotebookIds(payload.hiddenNotebookIds),
     autoRecognizeTaskDate: nextAutoRecognizeTaskDate,
     dateRecognitionKeywords: nextDateRecognitionKeywords,
     taskCompletionSoundEnabled: nextTaskCompletionSoundEnabled,

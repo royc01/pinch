@@ -157,14 +157,14 @@
                 <p>{{ item.entry.content }}</p>
               </div>
               <div class="checkin-notes-trash-actions">
-                <button type="button" :disabled="dataBusy" :title="t('checkinNotes.restore')" :aria-label="t('checkinNotes.restore')" @click="restoreTrashItem(item)">
+                <button class="ariaLabel" type="button" :disabled="dataBusy" :aria-label="t('checkinNotes.restore')" @click="restoreTrashItem(item)">
                   <Icon name="refresh" width="14" height="14" />
                 </button>
                 <template v-if="pendingPurgeKey === `${item.month}:${item.entry.eventKey}`">
                   <button type="button" :disabled="dataBusy" @click="pendingPurgeKey = ''">{{ t('common.cancel') }}</button>
                   <button type="button" class="is-danger" :disabled="dataBusy" @click="purgeTrashItem(item)">{{ t('common.delete') }}</button>
                 </template>
-                <button v-else type="button" :disabled="dataBusy" :title="t('checkinNotes.deletePermanently')" :aria-label="t('checkinNotes.deletePermanently')" @click="pendingPurgeKey = `${item.month}:${item.entry.eventKey}`">
+                <button class="ariaLabel" v-else type="button" :disabled="dataBusy" :aria-label="t('checkinNotes.deletePermanently')" @click="pendingPurgeKey = `${item.month}:${item.entry.eventKey}`">
                   <Icon name="trash" width="13" height="13" />
                 </button>
               </div>
@@ -197,11 +197,10 @@
           v-for="day in heatmapDays"
           :key="day.date"
           type="button"
-          class="checkin-notes-heatmap-cell"
+          class="checkin-notes-heatmap-cell ariaLabel"
           :class="[`level-${day.level}`, { selected: selectedHeatmapDate === day.date }]"
           :disabled="day.count === 0"
           :aria-label="formatHeatmapDayLabel(day.date, day.count)"
-          :title="formatHeatmapDayLabel(day.date, day.count)"
           @click="selectHeatmapDate(day.date)"
         >{{ day.day }}</button>
       </div>

@@ -4,7 +4,7 @@
     <header class="stats-toolbar">
       <div class="stats-toolbar-copy">
         <h2>{{ greetingTitle }}</h2>
-        <p :title="dailyQuoteSubtitle">{{ dailyQuoteSubtitle }}</p>
+        <p class="ariaLabel" :aria-label="dailyQuoteSubtitle">{{ dailyQuoteSubtitle }}</p>
       </div>
 
       <div v-if="activeStatsTab !== 'summary'" class="range-switch ariaLabel" role="tablist" :aria-label="t('personalStats.rangeSwitchAria')">
@@ -159,7 +159,7 @@
             <div v-if="overviewActionTasks.length" class="overview-context-list today-task-list">
               <span class="overview-context-label">{{ t(todayOpenTasks.length ? 'personalStats.nextTasks' : 'personalStats.overdueTasksToHandle') }}</span>
               <button v-for="task in overviewActionTasks" :key="task.id" type="button" class="overview-highlight-row" :disabled="!task.blockId" @click="void handleOpenTask(task)">
-                <span><strong :title="getTaskDisplayTitle(task)">{{ getTaskDisplayTitle(task) }}</strong><small>{{ task.dueDate === todayKey ? (task.dueTime || t('personalStats.todayScope')) : task.dueDate }}</small></span>
+                <span><strong class="ariaLabel" :aria-label="getTaskDisplayTitle(task)">{{ getTaskDisplayTitle(task) }}</strong><small>{{ task.dueDate === todayKey ? (task.dueTime || t('personalStats.todayScope')) : task.dueDate }}</small></span>
                 <small>{{ getTaskFocusEstimateMinutes(task) > 0 ? formatMinutes(getTaskFocusEstimateMinutes(task)) : t('personalStats.notEstimated') }}</small>
               </button>
             </div>
@@ -178,7 +178,7 @@
             <div class="overview-context-meta">{{ formatTemplate('personalStats.upcomingDeadlineCountTemplate', { count: upcomingDeadlineTasks.length }) }}</div>
             <div v-if="upcomingDeadlineTasks.length" class="overview-context-list upcoming-deadline-list">
               <button v-for="entry in upcomingDeadlineTasks.slice(0, expandedOverviewLists.includes(cardId) ? undefined : 3)" :key="entry.task.id" type="button" class="overview-highlight-row" :disabled="!entry.task.blockId" @click="void handleOpenTask(entry.task)">
-                <span><strong :title="getTaskDisplayTitle(entry.task)">{{ getTaskDisplayTitle(entry.task) }}</strong><small>{{ entry.task.dueDate }} {{ entry.task.dueTime || '' }}</small></span>
+                <span><strong class="ariaLabel" :aria-label="getTaskDisplayTitle(entry.task)">{{ getTaskDisplayTitle(entry.task) }}</strong><small>{{ entry.task.dueDate }} {{ entry.task.dueTime || '' }}</small></span>
                 <small>{{ formatTemplate('personalStats.goalDaysRemainingTemplate', { days: entry.daysRemaining }) }}</small>
               </button>
             </div>
@@ -195,7 +195,7 @@
             <div class="overview-context-meta">{{ formatTemplate('personalStats.stagnantTaskCountTemplate', { count: stagnantTasks.length }) }}</div>
             <div v-if="stagnantTasks.length" class="overview-context-list stagnant-task-list">
               <button v-for="entry in stagnantTasks.slice(0, expandedOverviewLists.includes(cardId) ? undefined : 3)" :key="entry.task.id" type="button" class="overview-highlight-row" :disabled="!entry.task.blockId" @click="void handleOpenTask(entry.task)">
-                <span><strong :title="getTaskDisplayTitle(entry.task)">{{ getTaskDisplayTitle(entry.task) }}</strong><small>{{ getTaskStatusText(entry.task.status) }}</small></span>
+                <span><strong class="ariaLabel" :aria-label="getTaskDisplayTitle(entry.task)">{{ getTaskDisplayTitle(entry.task) }}</strong><small>{{ getTaskStatusText(entry.task.status) }}</small></span>
                 <small>{{ formatTemplate('personalStats.stagnantTaskDaysTemplate', { days: entry.daysSinceUpdate }) }}</small>
               </button>
             </div>
@@ -212,7 +212,7 @@
             <div class="overview-context-meta">{{ formatTemplate('personalStats.todayHabitCountTemplate', { count: pendingTodayHabits.length }) }}</div>
             <div v-if="pendingTodayHabits.length" class="overview-context-list today-habit-list">
               <button v-for="entry in pendingTodayHabits.slice(0, expandedOverviewLists.includes(cardId) ? undefined : 3)" :key="entry.habit.id" type="button" class="overview-highlight-row" @click="handleOpenDetail({ target: 'habit-detail', habitId: entry.habit.id })">
-                <span><strong :title="entry.habit.name">{{ entry.habit.name }}</strong><small>{{ formatTemplate('personalStats.todayHabitProgressTemplate', { completed: entry.completed, total: entry.target }) }}</small></span>
+                <span><strong class="ariaLabel" :aria-label="entry.habit.name">{{ entry.habit.name }}</strong><small>{{ formatTemplate('personalStats.todayHabitProgressTemplate', { completed: entry.completed, total: entry.target }) }}</small></span>
                 <small>{{ t('personalStats.goToHabitCheckin') }}</small>
               </button>
             </div>
@@ -229,7 +229,7 @@
             <div class="overview-context-meta">{{ formatTemplate('personalStats.unscheduledTaskCountTemplate', { count: unscheduledTasks.length }) }}</div>
             <div v-if="unscheduledTasks.length" class="overview-context-list unscheduled-task-list">
               <button v-for="task in unscheduledTasks.slice(0, expandedOverviewLists.includes(cardId) ? undefined : 3)" :key="task.id" type="button" class="overview-highlight-row" :disabled="!task.blockId" @click="void handleOpenTask(task)">
-                <span><strong :title="getTaskDisplayTitle(task)">{{ getTaskDisplayTitle(task) }}</strong><small>{{ getTaskStatusText(task.status) }}</small></span>
+                <span><strong class="ariaLabel" :aria-label="getTaskDisplayTitle(task)">{{ getTaskDisplayTitle(task) }}</strong><small>{{ getTaskStatusText(task.status) }}</small></span>
                 <small>{{ t('personalStats.scheduleTask') }}</small>
               </button>
             </div>
@@ -256,7 +256,7 @@
             </div>
             <div v-if="taskEstimateComparison.entries.length" class="overview-context-list estimate-comparison-list">
               <button v-for="entry in taskEstimateComparison.entries.slice(0, expandedOverviewLists.includes(cardId) ? undefined : 3)" :key="entry.task.id" type="button" class="overview-highlight-row" :disabled="!entry.task.blockId" @click="void handleOpenTask(entry.task)">
-                <span><strong :title="getTaskDisplayTitle(entry.task)">{{ getTaskDisplayTitle(entry.task) }}</strong><small>{{ formatTemplate('personalStats.estimateComparisonRowTemplate', { estimated: formatMinutes(entry.estimatedMinutes), actual: formatMinutes(entry.actualMinutes) }) }}</small></span>
+                <span><strong class="ariaLabel" :aria-label="getTaskDisplayTitle(entry.task)">{{ getTaskDisplayTitle(entry.task) }}</strong><small>{{ formatTemplate('personalStats.estimateComparisonRowTemplate', { estimated: formatMinutes(entry.estimatedMinutes), actual: formatMinutes(entry.actualMinutes) }) }}</small></span>
                 <small>{{ getEstimateDifferenceLabel(entry.actualMinutes - entry.estimatedMinutes) }}</small>
               </button>
             </div>
@@ -343,7 +343,7 @@
             </div>
             <div v-if="overviewHabitSummaries.length" class="overview-context-list habit-execution-list">
               <button v-for="habit in overviewHabitSummaries" :key="habit.id" type="button" class="overview-highlight-row" @click="handleOpenDetail({ target: 'habit-detail', habitId: habit.id })">
-                <span><strong :title="habit.name">{{ habit.name }}</strong><small>{{ formatTemplate('personalStats.completionRateMetaTemplate', { completed: habit.completions, total: habit.target }) }}</small></span>
+                <span><strong class="ariaLabel" :aria-label="habit.name">{{ habit.name }}</strong><small>{{ formatTemplate('personalStats.completionRateMetaTemplate', { completed: habit.completions, total: habit.target }) }}</small></span>
                 <span class="overview-highlight-value"><strong>{{ habit.rate }}%</strong></span>
               </button>
             </div>
@@ -392,7 +392,7 @@
             <div v-if="overviewFocusTargets.length" class="overview-context-list focus-allocation-list">
               <span class="overview-context-label">{{ t('personalStats.focusAllocation') }}</span>
               <button v-for="target in overviewFocusTargets" :key="target.key" type="button" class="overview-highlight-row" :disabled="!canOpenFocusTarget(target)" @click="void handleOpenFocusTarget(target)">
-                <span><strong :title="target.name">{{ target.name }}</strong><small>{{ getFocusTargetMeta(target.sessions) }}</small></span>
+                <span><strong class="ariaLabel" :aria-label="target.name">{{ target.name }}</strong><small>{{ getFocusTargetMeta(target.sessions) }}</small></span>
                 <span class="overview-highlight-value"><strong>{{ formatMinutes(target.minutes) }}</strong></span>
               </button>
             </div>
@@ -446,7 +446,7 @@
             <p>{{ formatTemplate('personalStats.taskReviewSummaryTemplate', { scope: taskScopeLabel }) }}</p>
           </div>
           <div class="panel-head-actions">
-            <span class="panel-chip" :title="t('personalStats.taskFlowDeltaHint')">{{ taskFlowDeltaLabel }}</span>
+            <span class="panel-chip ariaLabel" :aria-label="t('personalStats.taskFlowDeltaHint')">{{ taskFlowDeltaLabel }}</span>
           </div>
         </div>
 
@@ -2432,10 +2432,10 @@ const completedGoalCount = computed(() =>
   props.goalItems.filter(goal => goal.status === 'completed').length
 );
 const inProgressGoalCount = computed(() =>
-  props.goalItems.filter(goal => goal.status === 'in-progress').length
+  props.goalItems.filter(goal => goal.status === 'in-progress' && goal.paused !== true).length
 );
 const emptyGoalCount = computed(() =>
-  props.goalItems.filter(goal => goal.status === 'empty').length
+  props.goalItems.filter(goal => goal.status === 'empty' && goal.paused !== true).length
 );
 const averageGoalProgress = computed(() => {
   if (props.goalItems.length === 0) {
@@ -2445,7 +2445,7 @@ const averageGoalProgress = computed(() => {
   return Math.round(total / props.goalItems.length);
 });
 const activeGoalItems = computed(() =>
-  props.goalItems.filter(goal => goal.status !== 'completed')
+  props.goalItems.filter(goal => goal.status !== 'completed' && goal.paused !== true)
 );
 const activeGoalAverageProgress = computed(() => {
   if (activeGoalItems.value.length === 0) {

@@ -9,7 +9,7 @@
               <Icon name="chevronLeft" :width="16" :height="16" aria-hidden="true" focusable="false" />
             </button>
             <div ref="periodPickerRef" class="summary-period-picker">
-              <button ref="periodChipRef" type="button" class="panel-chip" :title="periodDateRange" :disabled="saving || deleting" aria-haspopup="dialog" :aria-expanded="periodBrowserOpen" @click="openPeriodBrowser">
+              <button ref="periodChipRef" type="button" class="panel-chip ariaLabel" :aria-label="periodDateRange" :disabled="saving || deleting" aria-haspopup="dialog" :aria-expanded="periodBrowserOpen" @click="openPeriodBrowser">
                 {{ periodLabel }}
                 <Icon name="chevronDown" :width="12" :height="12" aria-hidden="true" />
               </button>
@@ -228,7 +228,7 @@
       <div class="list-block-head summary-document-header">
         <div class="summary-document-heading">
           <span>{{ t('personalStats.summaryDocumentTitle') }}</span>
-          <span class="summary-document-path list-block-subtle" :title="savedSummaryDocumentPath">{{ savedSummaryDocumentPath }}</span>
+          <span class="summary-document-path list-block-subtle ariaLabel" :aria-label="savedSummaryDocumentPath">{{ savedSummaryDocumentPath }}</span>
         </div>
         <div class="summary-document-actions">
           <button type="button" class="panel-link-btn summary-export-receipt" :disabled="deleting || exportingReceipt" @click="exportSummaryReceipt">

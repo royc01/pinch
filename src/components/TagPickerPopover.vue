@@ -19,7 +19,7 @@
         <div v-if="selectedOptions.length" class="tag-picker-grid">
           <div v-for="option in selectedOptions" :key="option.value" class="tag-picker-selected-chip">
             <TagChip :option="option" :label="getLabel(option)" @click="emit('select', option.value)" />
-            <button type="button" class="tag-picker-chip-remove" :title="t('common.delete')" :aria-label="t('common.delete')" @pointerdown.stop @mousedown.stop @click="removeSelectedTag($event, option.value)">
+            <button type="button" class="tag-picker-chip-remove ariaLabel" :aria-label="t('common.delete')" @pointerdown.stop @mousedown.stop @click="removeSelectedTag($event, option.value)">
               <Icon name="close" width="12" height="12" />
             </button>
           </div>

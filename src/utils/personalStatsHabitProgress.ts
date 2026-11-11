@@ -1,9 +1,13 @@
-import type { Habit } from '@/api';
+import type { Habit, HabitCalendarDay } from '@/api';
 import { getWeekStart, getWeeklyTarget, isHabitScheduledOnDate } from '@/composables/useHabitUtils';
 import { addSummaryDays, formatSummaryDateKey, startOfSummaryDay, summaryDateKey } from '@/utils/personalStatsSummary';
 
 export function getHabitDayProgress(habit: Habit, date: string) {
   const record = habit.calendar.find(entry => entry.date === date);
+  return getHabitRecordProgress(habit, record);
+}
+
+export function getHabitRecordProgress(habit: Pick<Habit, 'timesPerDay'>, record?: HabitCalendarDay) {
   const configuredTarget = Number(record?.targetCount || habit.timesPerDay || 1);
   const target = Number.isFinite(configuredTarget) ? Math.max(1, Math.min(20, Math.round(configuredTarget))) : 1;
   const completed = Math.max(0, Number.isFinite(record?.completedCount)

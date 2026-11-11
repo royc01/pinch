@@ -986,6 +986,7 @@
       :page-style="taskScopeDialogPresentation === 'sidebar' ? taskScopePageStyle : undefined"
       :notebooks="notebooks"
       :excluded-notebook-ids="excludedNotebookIds"
+      :hidden-notebook-ids="hiddenNotebookIds"
       :show-scope-tab="true"
       :show-completed-tasks="showCompletedTasks"
       :auto-recognize-task-date="autoRecognizeTaskDate"
@@ -1394,6 +1395,7 @@ let taskScopePageResizeObserver: ResizeObserver | null = null;
 const isGlobalDateRecognitionRunning = ref(false);
 const requiresScopeInitialization = ref(false);
 const excludedNotebookIds = ref<string[]>([]);
+const hiddenNotebookIds = computed(() => userSettings.taskManager.hiddenNotebookIds || []);
 const showCompletedTasks = ref(true);
 const lastTaskNotebook = ref<string>('');
 const lastTaskDocument = ref<string>('');
@@ -3109,7 +3111,7 @@ const goalDefinitionsById = computed(() =>
   new Map(goalDefinitions.value.map(goal => [goal.id, goal]))
 );
 const activeGoalItems = computed(() =>
-  goalItems.value.filter(goal => goal.status !== 'completed')
+  goalItems.value.filter(goal => goal.status !== 'completed' && !goal.paused)
 );
 const activeGoalIds = computed(() =>
   new Set(activeGoalItems.value.map(goal => goal.id))
@@ -3122,7 +3124,7 @@ const notebookOptions = computed(() => {
   const selectedSource = filterNotebook.value;
   return [
     { value: 'all', text: t('taskManager.all') },
-    ...enabledNotebooks.value.map(nb => ({
+    ...enabledNotebooks.value.filter(nb => !hiddenNotebookIds.value.includes(nb.id)).map(nb => ({
       value: buildNotebookDocumentSource(nb.id),
       text: nb.name
     })),
@@ -6589,11 +6591,15 @@ function applyExcludedNotebookScope(ids: string[]): void {
 
 function ensureActiveNotebookFilterInScope(): void {
   const activeSource = parsedFilterSource.value;
-  if (activeSource.kind === 'notebook' && excludedNotebookIds.value.includes(activeSource.id)) {
+  if (activeSource.kind === 'notebook' && (
+    excludedNotebookIds.value.includes(activeSource.id) || hiddenNotebookIds.value.includes(activeSource.id)
+  )) {
     filterNotebook.value = 'all';
     filterDocument.value = 'all';
   }
 }
+
+watch([hiddenNotebookIds, filterNotebook], () => ensureActiveNotebookFilterInScope(), { deep: true });
 
 async function openTaskScopeDialog(initialTab: TaskScopeDialogTab = 'home', elevated = false) {
   if (notebooks.value.length === 0) {
@@ -6605,7 +6611,7 @@ async function openTaskScopeDialog(initialTab: TaskScopeDialogTab = 'home', elev
     taskGroups.value = await loadTaskGroups();
   }
   taskScopeDialogInitialTab.value = initialTab;
-  taskScopeDialogPresentation.value = !isMobileFrontend && initialTab === 'home' ? 'overlay' : 'sidebar';
+  taskScopeDialogPresentation.value = !isMobileFrontend && (initialTab === 'home' || initialTab === 'goals') ? 'overlay' : 'sidebar';
   taskScopeDialogElevated.value = elevated;
   if (taskScopeDialogPresentation.value === 'sidebar') {
     updateTaskScopePageStyle();
@@ -6888,6 +6894,7 @@ async function handleTaskScopeSave(payload: TaskScopeDialogSavePayload) {
   eventBus.emit(Events.DOCUMENT_GROUPS_UPDATED, { groups: nextDocumentGroups });
   await updateSettings('taskManager', {
     excludedNotebookIds: mergedExcludedNotebookIds,
+    hiddenNotebookIds: normalizeNotebookIds(payload.hiddenNotebookIds),
     showCompletedTasks: nextShowCompletedTasks,
     autoRecognizeTaskDate: nextAutoRecognizeTaskDate,
     dateRecognitionKeywords: nextDateRecognitionKeywords,

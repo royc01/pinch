@@ -1,49 +1,61 @@
 import { ref } from 'vue';
 
 export function useHabitCache() {
-  const dateCache = ref(new Map<number, string>());
-  const dateParseCache = ref(new Map<string, Date>());
-  const todayCache = ref<string | null>(null);
-  const todayCacheTime = ref(0);
+  // These are implementation caches, not UI state. Reactive writes here can
+  // make calendar/statistics renders repeatedly invalidate each other.
+  const dateCache = new Map<number, string>();
+  const dateParseCache = new Map<string, number>();
+  // Only an explicit reset (for example at midnight) invalidates date views.
+  const cacheVersion = ref(0);
+  let todayCache: string | null = null;
+  let todayCacheTime = 0;
   const CACHE_DURATION = 60000;
+  const MAX_CACHE_SIZE = 1000;
 
   const getCachedDate = (date: Date): string => {
+    void cacheVersion.value;
     const key = date.getTime();
-    if (!dateCache.value.has(key)) {
+    if (!dateCache.has(key)) {
       const formatted = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-      dateCache.value.set(key, formatted);
-      if (dateCache.value.size > 1000) {
-        const firstKey = dateCache.value.keys().next().value;
-        dateCache.value.delete(firstKey);
+      dateCache.set(key, formatted);
+      if (dateCache.size > MAX_CACHE_SIZE) {
+        const firstKey = dateCache.keys().next().value!;
+        dateCache.delete(firstKey);
       }
     }
-    return dateCache.value.get(key)!;
+    return dateCache.get(key)!;
   };
 
   const getCachedDateParse = (dateStr: string): Date => {
-    if (!dateParseCache.value.has(dateStr)) {
+    void cacheVersion.value;
+    if (!dateParseCache.has(dateStr)) {
       const [year, month, day] = dateStr.split('-').map(Number);
-      const date = new Date(year, month - 1, day);
-      dateParseCache.value.set(dateStr, date);
+      dateParseCache.set(dateStr, new Date(year, month - 1, day).getTime());
+      if (dateParseCache.size > MAX_CACHE_SIZE) {
+        dateParseCache.delete(dateParseCache.keys().next().value!);
+      }
     }
-    return dateParseCache.value.get(dateStr)!;
+    // Date is mutable; never expose the cached value to callers.
+    return new Date(dateParseCache.get(dateStr)!);
   };
 
   const getToday = (): string => {
+    void cacheVersion.value;
     const now = Date.now();
-    if (now - todayCacheTime.value > CACHE_DURATION || !todayCache.value) {
+    if (now - todayCacheTime > CACHE_DURATION || !todayCache) {
       const today = new Date();
-      todayCache.value = getCachedDate(today);
-      todayCacheTime.value = now;
+      todayCache = getCachedDate(today);
+      todayCacheTime = now;
     }
-    return todayCache.value!;
+    return todayCache;
   };
 
   const clearCache = (): void => {
-    dateCache.value.clear();
-    dateParseCache.value.clear();
-    todayCache.value = null;
-    todayCacheTime.value = 0;
+    dateCache.clear();
+    dateParseCache.clear();
+    todayCache = null;
+    todayCacheTime = 0;
+    cacheVersion.value++;
   };
 
   return {

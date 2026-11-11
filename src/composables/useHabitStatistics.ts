@@ -41,9 +41,13 @@ export const useHabitStatistics = ({
     weeklyCompletionCache.delete(cacheKey);
   };
 
-  const clearCurrentStreakCacheForHabit = (habitId: string) => {
-    const cacheKey = `${habitId}-${getDayBucket()}`;
-    streakCache.delete(cacheKey);
+  const clearStreakCacheForHabit = (habitId: string) => {
+    // Current streaks may be cached for several start dates. A historical
+    // check-in also changes the longest streak, so invalidate both together.
+    for (const key of streakCache.keys()) {
+      if (key.startsWith(`${habitId}-`)) streakCache.delete(key);
+    }
+    longestStreakCache.delete(`${habitId}-longestStreak-${getDayBucket()}`);
   };
 
   const cleanupExpiredStatisticCaches = () => {
@@ -131,7 +135,7 @@ export const useHabitStatistics = ({
       filteredCalendar = filteredCalendar.filter(record => parseDate(record.date) >= startNormalized);
     }
 
-    const sortedCalendar = filteredCalendar.sort((a, b) => parseDate(b.date).getTime() - parseDate(a.date).getTime());
+    const sortedCalendar = [...filteredCalendar].sort((a, b) => parseDate(b.date).getTime() - parseDate(a.date).getTime());
 
     let streak = 0;
     let expectedNextDate: Date | null = null;
@@ -837,7 +841,7 @@ export const useHabitStatistics = ({
     getWeeklyCompletionStatus,
     clearCompletionRateCacheForHabit,
     clearWeeklyCompletionCacheForHabit,
-    clearCurrentStreakCacheForHabit,
+    clearStreakCacheForHabit,
     cleanupExpiredStatisticCaches,
     getMonthlyProgressData,
     calculateCompletionRate,

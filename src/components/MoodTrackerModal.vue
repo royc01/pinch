@@ -106,7 +106,6 @@
                   type="button"
                   class="lifelog-timeline-annotation-add ariaLabel"
                   :aria-label="t('lifelogTimeline.addAnnotationLabel')"
-                  :title="t('lifelogTimeline.addAnnotationLabel')"
                   @click="startAnnotation(item)"
                 >
                   <Icon name="add" width="13" height="13" />

@@ -14,6 +14,38 @@ function goal(id: string, overrides: Partial<GoalListItem> = {}): GoalListItem {
 }
 
 describe('personalStatsGoalActions', () => {
+  it('recommends tasks from active child scopes using their inherited membership and exclusions', () => {
+    const parent = goal('parent', { members: [], derivedFromSubgoals: true, subgoals: [
+      goal('child', { parentGoalId: 'parent', members: [{ notebookId: 'nb', documentId: 'doc', path: '/Project' }], excludedTaskMembers: [{ taskId: 'excluded' }] }),
+      goal('paused', { parentGoalId: 'parent', members: [], taskMembers: [{ taskId: 'paused-task' }], paused: true }),
+      goal('done', { parentGoalId: 'parent', members: [], taskMembers: [{ taskId: 'done-task' }], status: 'completed' }),
+      goal('habit', { parentGoalId: 'parent', members: [], taskMembers: [{ taskId: 'habit-task' }], progressMode: 'habit' })
+    ] });
+    const tasks = [task('excluded', { dueDate: '2020-01-01' }),
+      ...['paused-task', 'done-task', 'habit-task'].map(id => task(id, { rootId: 'other', dueDate: '2020-01-01' })),
+      task('child-task', { rootId: 'child-doc', hPath: '/Project/Child', status: 'in-progress' })];
+    expect(buildGoalNextActions([parent], tasks, '2026-10-08')[0])
+      .toMatchObject({ goal: { id: 'parent' }, task: { id: 'child-task' }, reason: 'in-progress' });
+    expect(buildGoalNextActions([{ ...parent, paused: true }], tasks, '2026-10-08')).toEqual([]);
+  });
+
+  it('groups child completions under the parent once, including paused and completed child history', () => {
+    const parent = goal('parent', { members: [], taskMembers: [{ taskId: 'parent-only' }], derivedFromSubgoals: true, subgoals: [
+      goal('paused', { parentGoalId: 'parent', paused: true, excludedTaskMembers: [{ taskId: 'excluded' }] }),
+      goal('done', { parentGoalId: 'parent', status: 'completed', members: [], taskMembers: [{ taskId: 'shared' }, { taskId: 'direct' }] }),
+      goal('habit', { parentGoalId: 'parent', progressMode: 'habit', members: [], taskMembers: [{ taskId: 'habit-task' }] })
+    ] });
+    const tasks = ['shared', 'excluded', 'direct', 'parent-only', 'habit-task'].map(id => task(id, {
+      rootId: id === 'shared' || id === 'excluded' ? 'doc' : 'other', status: 'completed', archived: true, completedAt: '2026-10-07'
+    }));
+    const result = buildGoalWeeklyProgress([parent], [...tasks, tasks[0]], '2026-10-08', new Date(2026, 9, 8, 12));
+    expect(result.taskCount).toBe(2);
+    expect(result.entries).toHaveLength(1);
+    expect(result.entries[0].goal.id).toBe('parent');
+    expect(result.entries[0].tasks.map(task => task.id)).toEqual(['direct', 'shared']);
+    expect(buildGoalNextActions([parent], [task('parent-only', { rootId: 'other' })], '2026-10-08')[0].task).toBeNull();
+  });
+
   it('groups actual weekly completions by current membership, retains archives, and deduplicates shared tasks', () => {
     const now = new Date(2026, 9, 8, 12);
     const tasks = [

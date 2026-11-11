@@ -51,7 +51,6 @@
                 type="button"
                 class="document-group-action document-group-visibility ariaLabel"
                 :aria-label="t(group.hidden ? 'documentGroup.showGroup' : 'documentGroup.hideGroup')"
-                :title="t(group.hidden ? 'documentGroup.showGroup' : 'documentGroup.hideGroup')"
                 @click.stop="toggleGroupHidden(group.id)"
               >
                 <Icon :name="group.hidden ? 'eyeOff' : 'eye'" width="16" height="16" />
@@ -60,7 +59,6 @@
                 type="button"
                 class="document-group-action document-group-archive ariaLabel"
                 :aria-label="t('documentGroup.archiveGroup')"
-                :title="t('documentGroup.archiveGroup')"
                 :disabled="archivingGroupIds.has(group.id)"
                 @click.stop="void archiveGroupTasks(group.id)"
               >

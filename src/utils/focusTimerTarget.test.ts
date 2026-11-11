@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { toFocusSessionTargetInput } from './focusTimerTarget';
 
 describe('toFocusSessionTargetInput', () => {
+  it('preserves a goal without attaching an unrelated task block', () => {
+    expect(toFocusSessionTargetInput({ type: 'goal', id: 'goal-1', name: 'Study', emoji: '🎯' })).toEqual({
+      type: 'goal', id: 'goal-1', name: 'Study', emoji: '🎯', blockId: undefined
+    });
+  });
   it('returns null for an unlinked focus session', () => {
     expect(toFocusSessionTargetInput(null)).toBeNull();
   });

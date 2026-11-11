@@ -20,6 +20,13 @@ function reasonForTask(task: Task, todayKey: string, upcomingEnd: string): GoalA
 const reasonOrder: Record<GoalActionReason, number> = { overdue: 0, 'in-progress': 1, upcoming: 2, pending: 3 };
 const priorityOrder: Record<string, number> = { high: 0, medium: 1, low: 2, none: 3 };
 
+function goalTaskScopes(goal: GoalListItem, activeOnly = false): GoalListItem[] {
+  if (activeOnly && (goal.paused === true || goal.status === 'completed')) return [];
+  // Parent progress is derived from its children, so use those same scopes.
+  if (goal.subgoals?.length) return goal.subgoals.flatMap(child => goalTaskScopes(child, activeOnly));
+  return goal.progressMode === 'habit' ? [] : [goal];
+}
+
 export function buildGoalNextActions(goals: GoalListItem[], tasks: Task[], todayKey: string): GoalNextAction[] {
   const [year, month, day] = todayKey.split('-').map(Number);
   const upcomingEnd = formatSummaryDateKey(addSummaryDays(new Date(year, month - 1, day), 7));
@@ -40,8 +47,9 @@ export function buildGoalNextActions(goals: GoalListItem[], tasks: Task[], today
   // Use the same explicit/inherited membership matcher as goal progress.
   // The input is the global task snapshot, independent of workbench filters.
   const sortedCandidates = candidates.sort(compareTasks);
-  return goals.filter(goal => goal.status !== 'completed').map(goal => {
-    const task = sortedCandidates.find(task => isTaskInGoalScope(goal, task)) || null;
+  return goals.filter(goal => goal.status !== 'completed' && goal.paused !== true).map(goal => {
+    const scopes = goalTaskScopes(goal, true);
+    const task = sortedCandidates.find(task => scopes.some(scope => isTaskInGoalScope(scope, task))) || null;
     return { goal, task, reason: task ? reasonForTask(task, todayKey, upcomingEnd) : null };
   }).sort((left, right) => {
     if (left.task && right.task) {
@@ -89,7 +97,8 @@ export function buildGoalWeeklyProgress(goals: GoalListItem[], tasks: Task[], to
   const entries = goals.map(goal => {
     // Historical completions are grouped by current membership, including
     // archived tasks. Never infer completion time from createdAt/updatedAt.
-    const matching = candidates.filter(entry => isTaskInGoalScope(goal, entry.task));
+    const scopes = goalTaskScopes(goal);
+    const matching = candidates.filter(entry => scopes.some(scope => isTaskInGoalScope(scope, entry.task)));
     matching.forEach(entry => countedTaskIds.add(entry.task.id));
     return { goal, tasks: matching.map(entry => entry.task), latestTimestamp: matching[0]?.timestamp ?? 0 };
   }).filter(entry => entry.tasks.length > 0)

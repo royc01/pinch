@@ -24,19 +24,15 @@
           {{ t('goalManager.emptyGoals') }}
         </div>
         <div v-else class="goal-list">
-          <template
-            v-for="goal in localGoals"
-            :key="goal.id"
+          <GoalManagerCard
+            v-for="group in goalGroups"
+            :key="group.goal.id"
+            :goal="group.goal"
+            :subgoals="group.subgoals"
+            :active-goal-id="activeGoalId"
+            @select="selectGoalPanel"
           >
-          <div
-            class="goal-item"
-            :class="{ active: goal.id === activeGoalId, 'is-hidden': goal.hidden === true }"
-            role="button"
-            tabindex="0"
-            @click="toggleGoalPanel(goal.id)"
-            @keydown.enter.prevent="toggleGoalPanel(goal.id)"
-            @keydown.space.prevent="toggleGoalPanel(goal.id)"
-          >
+          <template #default="{ goal }">
             <div class="goal-item-details">
             <div class="goal-item-main">
               <button
@@ -58,34 +54,6 @@
               <span class="goal-count">
                 {{ getGoalTaskCount(goal) }}
               </span>
-              <button
-                type="button"
-                class="goal-action goal-visibility ariaLabel"
-                :aria-label="t(goal.hidden ? 'goalManager.showGoal' : 'goalManager.hideGoal')"
-                :title="t(goal.hidden ? 'goalManager.showGoal' : 'goalManager.hideGoal')"
-                @click.stop="toggleGoalHidden(goal.id)"
-              >
-                <Icon :name="goal.hidden ? 'eyeOff' : 'eye'" width="16" height="16" />
-              </button>
-              <button
-                type="button"
-                class="goal-action goal-archive ariaLabel"
-                :aria-label="t('goalManager.archiveGoal')"
-                :title="t('goalManager.archiveGoal')"
-                :disabled="archivingGoalIds.has(goal.id)"
-                @click.stop="void archiveGoalTasks(goal.id)"
-              >
-                <Icon name="archive" width="16" height="16" />
-              </button>
-              <button
-                type="button"
-                class="goal-delete ariaLabel"
-                :aria-label="t('goalManager.deleteGoal')"
-               
-                @click.stop="removeGoal(goal.id)"
-              >
-                <Icon name="trash" width="16" height="16" />
-              </button>
               <button
                 type="button"
                 class="goal-panel-toggle ariaLabel"
@@ -119,11 +87,117 @@
                   </button>
                 </div>
               </div>
+              <div class="goal-item-actions">
+                <button
+                  v-if="!goal.parentGoalId"
+                  type="button"
+                  class="goal-action goal-add-subgoal ariaLabel"
+                  :aria-label="t('goalManager.addSubgoal')"
+                  @click.stop="addSubgoal(goal.id)"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  class="goal-action goal-visibility ariaLabel"
+                  :aria-label="t(goal.hidden ? 'goalManager.showGoal' : 'goalManager.hideGoal')"
+                  @click.stop="toggleGoalHidden(goal.id)"
+                >
+                  <Icon :name="goal.hidden ? 'eyeOff' : 'eye'" width="16" height="16" />
+                </button>
+                <button
+                  type="button"
+                  class="goal-action goal-archive ariaLabel"
+                  :aria-label="t('goalManager.archiveGoal')"
+                  :disabled="archivingGoalIds.has(goal.id)"
+                  @click.stop="void archiveGoalTasks(goal.id)"
+                >
+                  <Icon name="archive" width="16" height="16" />
+                </button>
+                <button
+                  type="button"
+                  class="goal-delete ariaLabel"
+                  :aria-label="t('goalManager.deleteGoal')"
+                  @click.stop="removeGoal(goal.id)"
+                >
+                  <Icon name="trash" width="16" height="16" />
+                </button>
+              </div>
+            </div>
+            <div v-if="!parentGoalIds.has(goal.id)" class="goal-progress-settings">
+              <label class="goal-progress-setting">
+                <span>{{ t('goalManager.progressMode') }}</span>
+                <select
+                  :value="goal.progressMode || 'tasks'"
+                  @change="updateGoalProgressMode(goal.id, ($event.target as HTMLSelectElement).value)"
+                >
+                  <option value="tasks">{{ t('goalManager.progressModeTasks') }}</option>
+                  <option value="manual">{{ t('goalManager.progressModeManual') }}</option>
+                  <option value="focus">{{ t('goalManager.progressModeFocus') }}</option>
+                  <option value="habit">{{ t('goalManager.progressModeHabit') }}</option>
+                </select>
+              </label>
+              <div v-if="goal.progressMode === 'manual' || goal.progressMode === 'focus' || goal.progressMode === 'habit'" class="goal-progress-quantity-row">
+                <label class="goal-progress-setting">
+                  <span>{{ t('goalManager.progressTarget') }}</span>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    :value="goal.progressTarget || ''"
+                    @change="updateGoalProgressTarget(goal.id, ($event.target as HTMLInputElement).value)"
+                  >
+                </label>
+                <label v-if="goal.progressMode !== 'habit'" class="goal-progress-setting">
+                  <span>{{ t('goalManager.progressUnit') }}</span>
+                  <select v-if="goal.progressMode === 'focus'" :value="goalFocusUnit(goal)" @change="updateGoalFocusUnit(goal.id, ($event.target as HTMLSelectElement).value)">
+                    <option value="minutes">{{ t('goalPanel.minuteUnit') }}</option>
+                    <option value="hours">{{ t('goalPanel.hourUnit') }}</option>
+                  </select>
+                  <input v-else
+                    type="text"
+                    maxlength="12"
+                    :value="goal.progressUnit || ''"
+                    :placeholder="t('goalManager.progressUnitPlaceholder')"
+                    @change="updateGoalProgressUnit(goal.id, ($event.target as HTMLInputElement).value)"
+                  >
+                </label>
+              </div>
+              <template v-if="goal.progressMode === 'habit'">
+                <label class="goal-progress-setting">
+                  <span>{{ t('goalManager.linkedHabit') }}</span>
+                  <select :value="goal.habitId || ''" @change="updateGoalHabit(goal.id, 'habitId', ($event.target as HTMLSelectElement).value)">
+                    <option value="">{{ t('goalManager.selectHabit') }}</option>
+                    <option v-if="goal.habitId && !habitOptions.some(habit => habit.id === goal.habitId)" :value="goal.habitId">{{ t('goalPanel.habitMissing') }}</option>
+                    <option v-for="habit in habitOptions" :key="habit.id" :value="habit.id">{{ habit.emoji || '✓' }} {{ habit.name }}</option>
+                  </select>
+                </label>
+                <label class="goal-progress-setting">
+                  <span>{{ t('goalManager.habitMetric') }}</span>
+                  <select :value="goal.habitProgressMetric || 'days'" @change="updateGoalHabit(goal.id, 'habitProgressMetric', ($event.target as HTMLSelectElement).value)">
+                    <option value="days">{{ t('goalManager.habitDays') }}</option>
+                    <option value="checkins">{{ t('goalManager.habitCheckins') }}</option>
+                  </select>
+                </label>
+                <label class="goal-progress-setting">
+                  <span>{{ t('goalManager.habitStartDate') }}</span>
+                  <input type="date" :value="goal.habitStartDate || ''" :max="goal.habitEndDate" @change="updateGoalHabit(goal.id, 'habitStartDate', ($event.target as HTMLInputElement).value)">
+                </label>
+                <label class="goal-progress-setting">
+                  <span>{{ t('goalManager.habitEndDate') }}</span>
+                  <input type="date" :value="goal.habitEndDate || ''" :min="goal.habitStartDate" @change="updateGoalHabit(goal.id, 'habitEndDate', ($event.target as HTMLInputElement).value)">
+                </label>
+              </template>
             </div>
             </div>
       <Teleport :to="`#${documentPanelTargetId}`" :disabled="layout !== 'split'" defer>
       <div v-if="layout === 'split' ? goal.id === activeGoalId : goal.id === expandedGoalId" class="goal-panel goal-document-panel" @click.stop>
-        <div class="goal-document-content">
+        <div v-if="goal.progressMode === 'habit'" class="goal-empty">
+          <p>{{ t('goalManager.habitHint') }}</p>
+          <p v-if="habitsError" role="alert">{{ habitsError }} <button type="button" @click="loadHabitOptions">{{ t('goalPanel.retry') }}</button></p>
+          <p v-else-if="!habitOptions.length">{{ t('goalManager.noHabits') }}</p>
+        </div>
+        <div v-else class="goal-document-content">
           <div class="goal-document-search-row">
             <SyInput
               class="goal-search-input"
@@ -289,8 +363,8 @@
         </div>
       </div>
       </Teleport>
-          </div>
           </template>
+          </GoalManagerCard>
         </div>
       </div>
     </div>
@@ -298,14 +372,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { openEmoji } from 'siyuan';
 import EmojiIcon from '@/components/EmojiIcon.vue';
+import GoalManagerCard from '@/components/GoalManagerCard.vue';
 import Icon from '@/components/Icon.vue';
 import SyButton from '@/components/SiyuanTheme/SyButton.vue';
 import SyInput from '@/components/SiyuanTheme/SyInput.vue';
 import TaskDatePopover from '@/components/TaskDatePopover.vue';
-import { TaskRepository, type Task } from '@/api';
+import { getHabits, TaskRepository, type Habit, type Task } from '@/api';
+import { eventBus, Events } from '@/utils/eventBus';
 import {
   buildGoalScopeDocumentsFromTasks,
   type GoalScopeDocument
@@ -325,6 +401,34 @@ import { isDocumentPathInScope } from '@/utils/taskDocumentScope';
 import TaskTitleRich from '@/components/TaskTitleRich.vue';
 import { hasVisibleTaskTitle } from '@/utils/taskVisibility';
 import { formatTemplate, useI18n } from '@/composables/useI18n';
+import { goalDateKey, goalFocusUnit, goalFocusUnitMinutes, isGoalProgressDate } from '@/utils/goalProgressValues';
+
+const habitOptions = ref<Habit[]>([]);
+const habitsError = ref('');
+let habitOptionsReadId = 0;
+let unsubscribeHabits: (() => void) | undefined;
+async function loadHabitOptions() {
+  const readId = ++habitOptionsReadId;
+  try {
+    const habits = await getHabits({ strict: true });
+    if (readId !== habitOptionsReadId) return;
+    habitOptions.value = habits;
+    habitsError.value = '';
+  } catch (error) {
+    if (readId === habitOptionsReadId) habitsError.value = String(error instanceof Error ? error.message : error);
+  }
+}
+onMounted(() => {
+  void loadHabitOptions();
+  unsubscribeHabits = eventBus.on(Events.HABITS_UPDATED, (payload?: { habits?: Habit[] }) => {
+    if (Array.isArray(payload?.habits)) {
+      habitOptionsReadId++;
+      habitOptions.value = payload.habits;
+      habitsError.value = '';
+    } else void loadHabitOptions();
+  });
+});
+onUnmounted(() => { habitOptionsReadId++; unsubscribeHabits?.(); });
 
 interface Props {
   layout?: 'split' | 'stacked';
@@ -384,6 +488,22 @@ const emit = defineEmits<{
 }>();
 
 const localGoals = ref<Goal[]>([]);
+const goalGroups = computed(() => {
+  const goalIds = new Set(localGoals.value.map(goal => goal.id));
+  const subgoalsByParent = new Map<string, Goal[]>();
+  for (const goal of localGoals.value) {
+    if (!goal.parentGoalId || !goalIds.has(goal.parentGoalId)) continue;
+    const subgoals = subgoalsByParent.get(goal.parentGoalId) || [];
+    subgoals.push(goal);
+    subgoalsByParent.set(goal.parentGoalId, subgoals);
+  }
+  return localGoals.value
+    .filter(goal => !goal.parentGoalId || !goalIds.has(goal.parentGoalId))
+    .map(goal => ({ goal, subgoals: subgoalsByParent.get(goal.id) || [] }));
+});
+const parentGoalIds = computed(() => new Set(
+  localGoals.value.flatMap(goal => goal.parentGoalId ? [goal.parentGoalId] : [])
+));
 const selectedGoalId = ref('');
 const activeGoalId = computed(() => selectedGoalId.value || localGoals.value[0]?.id || '');
 const expandedGoalId = ref('');
@@ -408,7 +528,8 @@ function cloneGoals(goals: Goal[]): Goal[] {
     members: Array.isArray(goal.members) ? goal.members.map(member => ({ ...member })) : [],
     excludedDocumentKeys: Array.isArray(goal.excludedDocumentKeys) ? [...goal.excludedDocumentKeys] : undefined,
     taskMembers: Array.isArray(goal.taskMembers) ? goal.taskMembers.map(member => ({ ...member })) : [],
-    excludedTaskMembers: Array.isArray(goal.excludedTaskMembers) ? goal.excludedTaskMembers.map(member => ({ ...member })) : []
+    excludedTaskMembers: Array.isArray(goal.excludedTaskMembers) ? goal.excludedTaskMembers.map(member => ({ ...member })) : [],
+    progressEntries: goal.progressEntries?.map(entry => ({ ...entry }))
   }));
 }
 
@@ -486,14 +607,18 @@ function syncLocalGoals(): void {
   documentSearch.value = '';
 }
 
-function toggleGoalPanel(goalId: string): void {
+function selectGoalPanel(goalId: string): void {
+  if (selectedGoalId.value !== goalId) documentSearch.value = '';
   selectedGoalId.value = goalId;
+  expandedGoalId.value = goalId;
+}
+
+function toggleGoalPanel(goalId: string): void {
   if (props.layout !== 'split' && expandedGoalId.value === goalId) {
     expandedGoalId.value = '';
     return;
   }
-  expandedGoalId.value = goalId;
-  documentSearch.value = '';
+  selectGoalPanel(goalId);
 }
 
 const selectedGoal = computed(() =>
@@ -1072,6 +1197,55 @@ function updateGoalDueDate(goalId: string, value: string): void {
   )));
 }
 
+function updateGoalProgressMode(goalId: string, value: string): void {
+  const progressMode = value === 'manual' || value === 'focus' || value === 'habit' ? value : 'tasks';
+  emitGoals(localGoals.value.map(goal => {
+    if (goal.id !== goalId) return goal;
+    return {
+      ...goal,
+      progressMode,
+      progressTarget: goal.progressTarget || (progressMode === 'focus' ? 60 : progressMode === 'habit' ? 30 : 100),
+      habitStartDate: progressMode === 'habit' && goal.progressMode !== 'habit' ? goal.habitStartDate || goalDateKey() : goal.habitStartDate,
+      habitProgressMetric: goal.habitProgressMetric || 'days',
+      progressUnit: progressMode === 'focus' ? goalFocusUnit(goal) : goal.progressUnit,
+      progressCurrent: goal.progressCurrent
+    };
+  }));
+}
+
+function updateGoalHabit(goalId: string, field: 'habitId' | 'habitProgressMetric' | 'habitStartDate' | 'habitEndDate', value: string): void {
+  if ((field === 'habitStartDate' || field === 'habitEndDate') && value && !isGoalProgressDate(value)) return;
+  emitGoals(localGoals.value.map(goal => {
+    if (goal.id !== goalId) return goal;
+    const next = { ...goal, [field]: value || undefined };
+    if (next.habitStartDate && next.habitEndDate && next.habitStartDate > next.habitEndDate) {
+      if (field === 'habitStartDate') next.habitEndDate = value;
+      else next.habitStartDate = value;
+    }
+    return next;
+  }));
+}
+
+function updateGoalProgressTarget(goalId: string, value: string): void {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) return;
+  emitGoals(localGoals.value.map(goal => goal.id === goalId ? { ...goal, progressTarget: parsed } : goal));
+}
+
+function updateGoalFocusUnit(goalId: string, value: string): void {
+  emitGoals(localGoals.value.map(goal => {
+    if (goal.id !== goalId) return goal;
+    const progressUnit = value === 'hours' ? 'hours' : 'minutes';
+    const minutes = (goal.progressTarget || 1) * goalFocusUnitMinutes(goal);
+    return { ...goal, progressUnit, progressTarget: minutes / (progressUnit === 'hours' ? 60 : 1) };
+  }));
+}
+
+function updateGoalProgressUnit(goalId: string, value: string): void {
+  const progressUnit = value.trim().slice(0, 12);
+  emitGoals(localGoals.value.map(goal => goal.id === goalId ? { ...goal, progressUnit: progressUnit || undefined } : goal));
+}
+
 function setDueDateButtonRef(goalId: string, el: HTMLElement | null): void {
   if (el) {
     dueDateButtonRefs.set(goalId, el);
@@ -1158,6 +1332,7 @@ function addGoal(): void {
     name: t('goalManager.newGoal'),
     members: [],
     taskMembers: [],
+    progressMode: 'tasks',
     order: localGoals.value.length,
     createdAt: nowIso,
     updatedAt: nowIso
@@ -1167,6 +1342,33 @@ function addGoal(): void {
   expandedGoalId.value = '';
   documentSearch.value = '';
   emitGoals([...localGoals.value, nextGoal]);
+}
+
+function addSubgoal(parentGoalId: string): void {
+  const parent = localGoals.value.find(goal => goal.id === parentGoalId);
+  if (!parent || parent.parentGoalId) return;
+  const nowIso = new Date().toISOString();
+  const nextGoal: Goal = {
+    id: generateGoalId(),
+    emoji: '📖',
+    name: t('goalManager.newSubgoal'),
+    members: [],
+    taskMembers: [],
+    parentGoalId,
+    progressMode: 'manual',
+    progressTarget: 100,
+    progressUnit: t('goalManager.defaultSubgoalUnit'),
+    order: localGoals.value.length,
+    createdAt: nowIso,
+    updatedAt: nowIso
+  };
+  const parentIndex = localGoals.value.findIndex(goal => goal.id === parentGoalId);
+  const nextGoals = [...localGoals.value];
+  nextGoals.splice(parentIndex + 1, 0, nextGoal);
+  selectedGoalId.value = nextGoal.id;
+  expandedGoalId.value = '';
+  documentSearch.value = '';
+  emitGoals(nextGoals);
 }
 
 function removeGoal(goalId: string): void {
@@ -1179,7 +1381,7 @@ function removeGoal(goalId: string): void {
     return;
   }
 
-  const nextGoals = localGoals.value.filter(goal => goal.id !== goalId);
+  const nextGoals = localGoals.value.filter(goal => goal.id !== goalId && goal.parentGoalId !== goalId);
   if (selectedGoalId.value === goalId) {
     selectedGoalId.value = nextGoals[0]?.id || '';
     documentSearch.value = '';
@@ -1589,6 +1791,9 @@ watch(
 }
 
 .goal-item-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -1600,7 +1805,7 @@ watch(
 
 .goal-panel-root.is-split-layout .goal-panel-body {
   display: grid;
-  grid-template-columns: 42% calc(58% - 8px);
+  grid-template-columns: 48% calc(52% - 8px);
   column-gap: 8px;
   flex: 1 1 auto;
   box-sizing: border-box;
@@ -1839,25 +2044,7 @@ watch(
   line-height: 1;
 }
 
-.goal-item{
-  width: 100%;
-  padding: 8px;
-  border: none;
-  border-radius: 10px;
-  background: var(--b3-theme-background);
-  cursor: pointer;
-  text-align: left;
-  box-sizing: border-box;
-}
-.goal-item:hover {
-  background: var(--b3-theme-background);
-  box-shadow: var(--pinch-shadow);
-}
-
-.goal-item:focus-visible {
-  outline: 2px solid var(--b3-theme-primary);
-  outline-offset: 2px;
-}
+.goal-add-subgoal { color: #2a936a; font-size: 16px; font-weight: 700; }
 
 .goal-item-main {
   display: flex;
@@ -1932,10 +2119,6 @@ watch(
   fill: currentColor;
 }
 
-.goal-item.is-hidden {
-  opacity: .72;
-}
-
 .goal-delete {
   width: 22px;
   height: 22px;
@@ -2002,20 +2185,89 @@ watch(
 
 .goal-item-footer {
   display: flex;
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 8px;
+  align-items: center;
+  gap: 8px;
   box-sizing: border-box;
   max-width: 100%;
+}
+
+.goal-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.goal-progress-settings {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.goal-progress-setting {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--b3-theme-on-surface);
+  font-size: 11px;
+}
+
+.goal-progress-setting select,
+.goal-progress-setting input {
+  height: 28px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 120px;
+  padding: 5px 7px;
+  border: none;
+  border-radius: 6px;
+  background: var(--b3-list-hover);
+  color: var(--b3-theme-on-background);
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.goal-progress-setting input[type="number"] {
+  width: 72px;
+}
+
+.goal-progress-setting input[type="text"] {
+  width: 92px;
+}
+
+.goal-progress-quantity-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.goal-progress-quantity-row .goal-progress-setting {
+  flex: 1 1 0;
+}
+
+.goal-progress-quantity-row .goal-progress-setting > span {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.goal-progress-quantity-row .goal-progress-setting input,
+.goal-progress-quantity-row .goal-progress-setting select {
+  flex: 1 1 0;
 }
 
 .goal-due-date {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 1;
   min-width: 0;
-  flex-wrap: wrap;
 }
 
 .goal-due-date-label {
@@ -2033,16 +2285,20 @@ watch(
 }
 
 .goal-due-date-input-group input[type="date"] {
+  display: block;
   width: 100%;
+  height: 28px;
   box-sizing: border-box;
   appearance: none;
   -webkit-appearance: none;
-  padding: 6px 34px 6px 10px;
+  padding: 5px 34px 5px 10px;
   border: none;
   border-radius: 8px;
   background: var(--b3-list-hover);
   color: var(--b3-theme-on-background);
+  font: inherit;
   font-size: 12px;
+  line-height: 16px;
   outline: none;
 }
 

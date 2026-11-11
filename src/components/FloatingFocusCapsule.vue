@@ -257,8 +257,8 @@
                   <span
                     v-for="(mark, index) in durationOptions"
                     :key="`${mark}-${index}`"
-                    class="duration-mark"
-                    :title="mark === 'custom' ? t('focusTimer.customDuration') : undefined"
+                    class="duration-mark ariaLabel"
+                    :aria-label="mark === 'custom' ? t('focusTimer.customDuration') : undefined"
                     :style="{ left: `${(index / (durationOptions.length - 1)) * 100}%` }"
                   >
                     {{ mark === 'unlimited' ? t('focusTimer.infinity') : mark === 'custom' ? t('focusTimer.customDurationMark') : mark }}
@@ -614,7 +614,7 @@ const linkedTargetLabel = computed(() => {
 });
 const linkedTargetDisplayEmoji = computed(() => getFocusTargetEmoji(linkedTarget.value));
 const canOpenLinkedTarget = computed(() =>
-  !!linkedTarget.value && (linkedTarget.value.type === 'habit' || linkedTarget.value.type === 'task' && !!linkedTarget.value.blockId)
+  !!linkedTarget.value && (linkedTarget.value.type === 'goal' || linkedTarget.value.type === 'habit' || linkedTarget.value.type === 'task' && !!linkedTarget.value.blockId)
 );
 const filteredTargetOptions = computed(() => {
   const source = targetPickerMode.value === 'habit'

@@ -86,4 +86,18 @@ describe('goal repository normalization', () => {
     ]);
   });
 
+  it('normalizes one-level parent goals and promotes nested children to roots', () => {
+    const goals = normalizeGoals([
+      { id: 'reading', name: 'Reading', members: [] },
+      { id: 'book', name: 'Book', parentGoalId: 'reading', members: [] },
+      { id: 'chapter', name: 'Chapter', parentGoalId: 'book', members: [] },
+      { id: 'missing-parent', name: 'Loose', parentGoalId: 'unknown', members: [] }
+    ]);
+    expect(goals.find(goal => goal.id === 'book')?.parentGoalId).toBe('reading');
+    expect(goals.find(goal => goal.id === 'chapter')?.parentGoalId).toBeUndefined();
+    expect(goals.find(goal => goal.id === 'missing-parent')?.parentGoalId).toBeUndefined();
+    expect(goals.map(goal => goal.id).indexOf('book'))
+      .toBe(goals.map(goal => goal.id).indexOf('reading') + 1);
+  });
+
 });

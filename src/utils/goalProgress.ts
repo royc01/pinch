@@ -1,6 +1,8 @@
-import type { Task } from '@/api';
+import type { FocusSessionRecord, Habit, Task } from '@/api';
 import type { Goal } from '@/goalRepository';
 import { isTaskInGoalScope } from '@/utils/goalTaskMembership';
+import { goalDateKey, goalFocusSessions, goalFocusUnitMinutes } from '@/utils/goalProgressValues';
+import { getGoalHabitProgress } from '@/utils/goalHabitProgress';
 
 export type GoalProgressStatus = 'empty' | 'in-progress' | 'completed';
 
@@ -12,6 +14,14 @@ export interface GoalProgressSummary {
   status: GoalProgressStatus;
   documentCount: number;
   taskMemberCount: number;
+  progressCurrent: number;
+  progressTarget: number;
+  progressUnit?: string;
+  todayProgress: number;
+  focusMinutes: number;
+  subgoals: GoalProgressSummary[];
+  derivedFromSubgoals: boolean;
+  habitMissing?: boolean;
 }
 
 function buildDocumentKey(notebookId: string, documentId: string): string {
@@ -102,7 +112,9 @@ function addCandidateGoalIndexes(
 
 export function buildGoalProgressSummaries(
   goals: Goal[],
-  tasks: Task[]
+  tasks: Task[],
+  focusSessions: FocusSessionRecord[] = [],
+  habits: Habit[] = []
 ): GoalProgressSummary[] {
   const countableTasksById = buildCountableTasksById(tasks);
 
@@ -153,17 +165,38 @@ export function buildGoalProgressSummaries(
     });
   });
 
-  return goals.map((goal, goalIndex) => {
+  const todayKey = goalDateKey();
+  const habitsById = new Map(habits.map(habit => [habit.id, habit]));
+
+  const summaries = goals.map((goal, goalIndex) => {
     const documentKeys = buildGoalDocumentKeys(goal);
     const taskMemberIds = buildGoalTaskMemberIds(goal);
     const { totalTasks, completedTasks } = totals[goalIndex];
 
-    const progressPercent = totalTasks > 0
-      ? Math.max(0, Math.min(100, Math.round((completedTasks / totalTasks) * 100)))
+    const mode = goal.progressMode || 'tasks';
+    const habit = mode === 'habit' ? habitsById.get(goal.habitId || '') : undefined;
+    const habitProgress = mode === 'habit' ? getGoalHabitProgress(goal, habit, todayKey) : null;
+    const matchingSessions = mode === 'focus' ? goalFocusSessions(goal, tasks, focusSessions) : [];
+    const focusMinutes = matchingSessions.reduce((sum, record) => sum + record.minutes, 0);
+    const todayFocusMinutes = matchingSessions.filter(record => record.date === todayKey).reduce((sum, record) => sum + record.minutes, 0);
+    const unitMinutes = goalFocusUnitMinutes(goal);
+    const progressCurrent = mode === 'manual'
+      ? Math.max(0, Number(goal.progressCurrent) || 0)
+      : mode === 'focus' ? focusMinutes / unitMinutes : habitProgress ? habitProgress.current : completedTasks;
+    const progressTarget = mode !== 'tasks'
+      ? Math.max(0, Number(goal.progressTarget) || 0)
+      : totalTasks;
+    const progressPercent = progressTarget > 0
+      ? Math.max(0, Math.min(100, Math.round((progressCurrent / progressTarget) * 100)))
       : 0;
-    const status: GoalProgressStatus = totalTasks === 0
-      ? 'empty'
-      : (completedTasks >= totalTasks ? 'completed' : 'in-progress');
+    const todayProgress = mode === 'manual'
+      ? (goal.progressEntries || []).filter(entry => entry.date === todayKey).reduce((sum, entry) => sum + entry.value, 0)
+      : mode === 'focus' ? todayFocusMinutes / unitMinutes : habitProgress ? habitProgress.todayProgress : 0;
+    const status: GoalProgressStatus = mode !== 'tasks'
+      ? (progressTarget <= 0 || (mode === 'habit' && !habit) ? 'empty' : progressCurrent >= progressTarget ? 'completed' : 'in-progress')
+        : totalTasks === 0
+          ? 'empty'
+          : (completedTasks >= totalTasks ? 'completed' : 'in-progress');
     return {
       goal,
       totalTasks,
@@ -171,7 +204,59 @@ export function buildGoalProgressSummaries(
       progressPercent,
       status,
       documentCount: documentKeys.length,
-      taskMemberCount: taskMemberIds.length
+      taskMemberCount: taskMemberIds.length,
+      progressCurrent,
+      progressTarget,
+      progressUnit: mode === 'habit' ? (goal.habitProgressMetric === 'checkins' ? 'checkins' : 'days') : goal.progressUnit,
+      todayProgress,
+      focusMinutes,
+      subgoals: [] as GoalProgressSummary[],
+      derivedFromSubgoals: false,
+      habitMissing: mode === 'habit' && !habit
     };
   });
+
+  const summaryById = new Map(summaries.map(summary => [summary.goal.id, summary]));
+  summaries.forEach(summary => {
+    const parentId = summary.goal.parentGoalId;
+    const parent = parentId ? summaryById.get(parentId) : undefined;
+    if (parent) parent.subgoals.push(summary);
+  });
+
+  summaries.forEach(summary => {
+    if (summary.subgoals.length === 0) return;
+    const children = summary.subgoals;
+    const first = children[0];
+    summary.derivedFromSubgoals = true;
+    // Keep excess progress on the child; it cannot fulfill a sibling's target.
+    summary.progressCurrent = children.reduce((sum, child) => sum + Math.min(child.progressCurrent, child.progressTarget), 0);
+    summary.progressTarget = children.reduce((sum, child) => sum + child.progressTarget, 0);
+    summary.todayProgress = children.reduce((sum, child) => sum + child.todayProgress, 0);
+    summary.focusMinutes = children.reduce((sum, child) => sum + child.focusMinutes, 0);
+    summary.progressUnit = first.progressUnit;
+    // Incompatible units have equal weight; cap each child's contribution so
+    // an over-completed child cannot conceal another child's unfinished work.
+    const unitKey = (child: GoalProgressSummary) => `${child.goal.progressMode || 'tasks'}:${child.progressUnit || ''}`;
+    if (children.some(child => unitKey(child) !== unitKey(first))) {
+      const ratio = children.reduce((sum, child) => sum + (child.progressTarget > 0
+        ? Math.min(1, child.progressCurrent / child.progressTarget) : 0), 0) / children.length;
+      summary.progressCurrent = Math.round(ratio * 10000) / 100;
+      summary.progressTarget = 100;
+      summary.progressUnit = '%';
+      summary.todayProgress = children.reduce((sum, child) => sum + (child.progressTarget > 0
+        ? child.todayProgress / child.progressTarget * 100 / children.length : 0), 0);
+    }
+    summary.totalTasks = children.reduce((sum, child) => sum + child.totalTasks, 0);
+    summary.completedTasks = children.reduce((sum, child) => sum + child.completedTasks, 0);
+    summary.documentCount = 0;
+    summary.taskMemberCount = 0;
+    summary.progressPercent = summary.progressTarget > 0
+      ? Math.max(0, Math.min(100, Math.round((summary.progressCurrent / summary.progressTarget) * 100)))
+      : 0;
+    summary.status = summary.progressTarget <= 0
+      ? 'empty'
+      : children.every(child => child.status === 'completed') ? 'completed' : 'in-progress';
+  });
+
+  return summaries;
 }

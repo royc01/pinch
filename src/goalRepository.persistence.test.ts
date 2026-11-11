@@ -14,7 +14,7 @@ vi.mock('@/main', () => ({
 
 function storedGoals() {
   return {
-    version: 3,
+    version: 5,
     goals: [{
       id: 'goal-1',
       name: 'Ship release',

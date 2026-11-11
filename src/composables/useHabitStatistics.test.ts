@@ -27,6 +27,57 @@ const createHabit = (): Habit => ({
 describe('habit completion rates', () => {
   afterEach(() => vi.useRealTimers());
 
+  it('calculates streaks without reordering the stored calendar', () => {
+    const { calculateCurrentStreak } = useHabitStatistics({
+      habits: shallowRef([]),
+      parseDate: date => new Date(`${date}T00:00:00`),
+      formatDate,
+      getToday: () => '2026-08-06'
+    });
+    const habit = createHabit();
+    const dates = habit.calendar.map(record => record.date);
+    Object.freeze(habit.calendar);
+
+    expect(calculateCurrentStreak(habit)).toBe(4);
+    expect(habit.calendar.map(record => record.date)).toEqual(dates);
+  });
+
+  it('invalidates every streak variant after a historical check-in changes', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 9, 30, 12));
+    const statistics = useHabitStatistics({
+      habits: shallowRef([]),
+      parseDate: date => new Date(`${date}T00:00:00`),
+      formatDate,
+      getToday: () => '2026-10-30'
+    });
+    const habit = {
+      ...createHabit(),
+      calendar: [
+        { date: '2026-10-27', completed: true },
+        { date: '2026-10-29', completed: true }
+      ]
+    } as Habit;
+    const start = new Date(2026, 9, 27);
+    expect(statistics.calculateCurrentStreak(habit)).toBe(1);
+    expect(statistics.calculateCurrentStreak(habit, start)).toBe(1);
+    expect(statistics.calculateLongestStreak(habit).streak).toBe(1);
+
+    habit.calendar.push({ date: '2026-10-28', completed: true });
+    statistics.clearStreakCacheForHabit(habit.id);
+
+    expect(statistics.calculateCurrentStreak(habit)).toBe(3);
+    expect(statistics.calculateCurrentStreak(habit, start)).toBe(3);
+    expect(statistics.calculateLongestStreak(habit).streak).toBe(3);
+
+    habit.calendar = habit.calendar.filter(record => record.date !== '2026-10-28');
+    statistics.clearStreakCacheForHabit(habit.id);
+
+    expect(statistics.calculateCurrentStreak(habit)).toBe(1);
+    expect(statistics.calculateCurrentStreak(habit, start)).toBe(1);
+    expect(statistics.calculateLongestStreak(habit).streak).toBe(1);
+  });
+
   it('uses a completed backfill before creation as the total completion-rate start date', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-08-06T12:00:00.000+08:00'));

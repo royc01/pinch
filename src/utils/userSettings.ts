@@ -125,6 +125,7 @@ export interface UserSettings {
     filterPriority: string;
     archiveViewMode?: 'active' | 'archived' | 'all';
     excludedNotebookIds: string[];
+    hiddenNotebookIds: string[];
     showCompletedTasks?: boolean;
     autoRecognizeTaskDate?: boolean;
     dateRecognitionKeywords?: TaskDateKeywordConfig;
@@ -162,6 +163,7 @@ export interface UserSettings {
     sectionOrder?: SidebarSectionId[];
     habitListCollapsed?: boolean;
     taskListCollapsed?: boolean;
+    expandedGoalTaskListIds?: string[];
     avatarDataUrl?: string;
   };
 }
@@ -265,6 +267,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
     filterPriority: 'all',
     archiveViewMode: 'active',
     excludedNotebookIds: [],
+    hiddenNotebookIds: [],
     showCompletedTasks: true,
     autoRecognizeTaskDate: false,
     dateRecognitionKeywords: {},
@@ -299,6 +302,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
     sectionOrder: ['week-dates', 'habit-list', 'stand-container'],
     habitListCollapsed: false,
     taskListCollapsed: false,
+    expandedGoalTaskListIds: [],
     avatarDataUrl: ''
   }
 };
@@ -575,6 +579,7 @@ function mergeWithDefaults(input: unknown): UserSettings {
         (rawTaskManager as { documentTaskBadgeOptions?: unknown }).documentTaskBadgeOptions
       ),
       excludedNotebookIds: normalizeNotebookIds((rawTaskManager as { excludedNotebookIds?: unknown }).excludedNotebookIds),
+      hiddenNotebookIds: normalizeNotebookIds((rawTaskManager as { hiddenNotebookIds?: unknown }).hiddenNotebookIds),
       taskStatusFilters: normalizeStringArray((rawTaskManager as { taskStatusFilters?: unknown }).taskStatusFilters),
       taskPriorityFilters: normalizeStringArray((rawTaskManager as { taskPriorityFilters?: unknown }).taskPriorityFilters),
       taskDueFilters: normalizeStringArray((rawTaskManager as { taskDueFilters?: unknown }).taskDueFilters),
@@ -612,6 +617,7 @@ function mergeWithDefaults(input: unknown): UserSettings {
       ),
       habitListCollapsed: (rawSidebar as { habitListCollapsed?: unknown }).habitListCollapsed === true,
       taskListCollapsed: (rawSidebar as { taskListCollapsed?: unknown }).taskListCollapsed === true,
+      expandedGoalTaskListIds: normalizeStringArray((rawSidebar as { expandedGoalTaskListIds?: unknown }).expandedGoalTaskListIds),
       avatarDataUrl: typeof (rawSidebar as { avatarDataUrl?: unknown }).avatarDataUrl === 'string'
         ? (rawSidebar as { avatarDataUrl: string }).avatarDataUrl
         : ''

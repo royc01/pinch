@@ -1269,14 +1269,15 @@ async function writeHabits(habits: Habit[]): Promise<void> {
 }
 
 // 获取习惯数据
-export async function getHabits(): Promise<Habit[]> {
+export async function getHabits(options: { strict?: boolean } = {}): Promise<Habit[]> {
   try {
-    const habits = await loadHabitsFromStorage(false);
+    const habits = await loadHabitsFromStorage(options.strict === true);
     clearStorageHealthFailure(HABITS_STORAGE_KEY);
     return habits;
   } catch (error) {
     markStorageHealthFailure(HABITS_STORAGE_KEY, error);
     console.error('Error reading habits:', error);
+    if (options.strict) throw error;
     return [];
   }
 }
@@ -1567,15 +1568,16 @@ export interface FocusSessionRecord {
   date: string; // YYYY-MM-DD
   minutes: number;
   timestamp: number;
-  targetType: 'habit' | 'task' | 'tag' | 'unlinked';
+  targetType: 'habit' | 'task' | 'tag' | 'goal' | 'unlinked';
   targetId?: string;
   targetName?: string;
   targetEmoji?: string;
   targetBlockId?: string;
+  note?: string;
 }
 
 export interface FocusSessionTargetInput {
-  type: 'habit' | 'task' | 'tag';
+  type: 'habit' | 'task' | 'tag' | 'goal';
   id: string;
   name: string;
   emoji?: string;
@@ -1613,7 +1615,7 @@ function assertValidStoredDailyFocusRecords(records: unknown[]): void {
     const candidate = record as Partial<DailyFocusRecord>;
     if (
       typeof candidate.date !== 'string'
-      || !/^\d{4}-\d{2}-\d{2}$/.test(candidate.date)
+      || !isValidFocusDate(candidate.date)
       || typeof candidate.sessions !== 'number'
       || !Number.isFinite(candidate.sessions)
       || typeof candidate.minutes !== 'number'
@@ -1702,12 +1704,16 @@ async function mutateFocusTimerData<T>(
 }
 
 // 获取专注计时数据
-export async function getFocusTimerData(): Promise<FocusTimerData> {
+export async function getFocusTimerData(options: { strict?: boolean } = {}): Promise<FocusTimerData> {
   try {
-    const data = await loadFocusTimerDataFromStorage(false);
+    const data = await loadFocusTimerDataFromStorage(options.strict === true);
     clearStorageHealthFailure(FOCUS_TIMER_STORAGE_KEY);
     return data;
   } catch (error) {
+    if (options.strict) {
+      markStorageHealthFailure(FOCUS_TIMER_STORAGE_KEY, error);
+      throw error;
+    }
     if (isPluginLifecycleEndedError(error)) {
       return createEmptyFocusTimerData();
     }
@@ -1788,11 +1794,11 @@ function normalizeFocusSessionRecords(records: unknown): FocusSessionRecord[] {
       : Number(record.timestamp);
     const date = typeof record.date === 'string' ? record.date.trim() : '';
 
-    if (!date || !Number.isFinite(minutes) || minutes <= 0 || !Number.isFinite(timestamp)) {
+    if (!isValidFocusDate(date) || !Number.isFinite(minutes) || minutes <= 0 || !Number.isFinite(timestamp)) {
       continue;
     }
 
-    const targetType = record.targetType === 'habit' || record.targetType === 'task' || record.targetType === 'tag'
+    const targetType = record.targetType === 'habit' || record.targetType === 'task' || record.targetType === 'tag' || record.targetType === 'goal'
       ? record.targetType
       : 'unlinked';
     const targetId = typeof record.targetId === 'string' && record.targetId.trim().length > 0
@@ -1819,28 +1825,40 @@ function normalizeFocusSessionRecords(records: unknown): FocusSessionRecord[] {
       targetId,
       targetName,
       targetEmoji,
-      targetBlockId
+      targetBlockId,
+      note: typeof record.note === 'string' ? record.note.trim() || undefined : undefined
     });
   }
 
   return normalized;
 }
 
+function isValidFocusDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  return formatLocalDate(new Date(year, month - 1, day, 12)) === value;
+}
+
 export async function addFocusSession(
   duration: number,
   target: FocusSessionTargetInput | null = null,
-  options: { date?: string; timestamp?: number; sessionId?: string } = {}
+  options: { date?: string; timestamp?: number; sessionId?: string; note?: string } = {}
 ): Promise<void> {
   try {
     await mutateFocusTimerData((data) => {
       const today = formatLocalDate(new Date());
-      const date = typeof options.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(options.date)
+      const date = typeof options.date === 'string' && isValidFocusDate(options.date)
         ? options.date
         : today;
       const now = Number.isFinite(options.timestamp) ? Number(options.timestamp) : Date.now();
       const sessionId = typeof options.sessionId === 'string' && options.sessionId.trim().length > 0
         ? options.sessionId.trim()
         : `focus-session-${now}-${Math.random().toString(36).slice(2, 8)}`;
+
+      // Retrying a completed write must not add the same session twice.
+      if (data.sessionRecords.some(record => record.id === sessionId)) {
+        return { value: undefined, changed: false };
+      }
 
       let todayRecord = data.dailyRecords.find(record => record.date === date);
       if (todayRecord) {
@@ -1865,7 +1883,8 @@ export async function addFocusSession(
         targetId: target?.id,
         targetName: target?.name,
         targetEmoji: target?.emoji,
-        targetBlockId: target?.blockId
+        targetBlockId: target?.blockId,
+        note: options.note?.trim() || undefined
       });
 
       return { value: undefined, changed: true };
@@ -1950,6 +1969,46 @@ export async function upsertFocusSessionRecord(
     console.error('Error upserting focus session:', error);
     throw error;
   }
+}
+
+export async function editFocusSessionRecord(
+  sessionId: string,
+  changes: { date: string; minutes: number; note?: string }
+): Promise<void> {
+  await mutateFocusTimerData(data => {
+    const record = data.sessionRecords.find(item => item.id === sessionId);
+    if (!record) throw new Error('[FocusTimer] Session no longer exists');
+    const [year, month, day] = changes.date.split('-').map(Number);
+    const date = new Date(year, month - 1, day, 12);
+    if (formatLocalDate(date) !== changes.date || !Number.isFinite(changes.minutes) || changes.minutes < 1) {
+      throw new Error('[FocusTimer] Invalid session');
+    }
+    const oldDate = record.date;
+    const oldMinutes = record.minutes;
+    const previous = data.dailyRecords.find(item => item.date === oldDate);
+    if (previous) {
+      previous.sessions = Math.max(0, previous.sessions - 1);
+      previous.minutes = Math.max(0, previous.minutes - oldMinutes);
+    }
+    let next = data.dailyRecords.find(item => item.date === changes.date);
+    if (!next) {
+      next = { date: changes.date, sessions: 0, minutes: 0, timestamp: Date.now() };
+      data.dailyRecords.push(next);
+    }
+    next.sessions += 1;
+    next.minutes += Math.round(changes.minutes);
+    next.timestamp = Date.now();
+    record.minutes = Math.round(changes.minutes);
+    record.date = changes.date;
+    record.note = changes.note?.trim() || undefined;
+    if (oldDate !== changes.date) {
+      const time = new Date(record.timestamp);
+      date.setHours(time.getHours(), time.getMinutes(), time.getSeconds(), time.getMilliseconds());
+      record.timestamp = date.getTime();
+    }
+    data.dailyRecords = data.dailyRecords.filter(item => item.sessions > 0 || item.minutes > 0);
+    return { value: undefined, changed: true };
+  });
 }
 
 export async function updateFocusSessionRecordTimestamp(

@@ -55,7 +55,7 @@ export interface HabitTrackerPanelOpenRequest {
 
 export interface FocusTimerPanelOpenRequest {
   target?: {
-    type: 'habit' | 'task';
+    type: 'habit' | 'task' | 'tag' | 'goal';
     id: string;
     name: string;
     emoji?: string;

@@ -839,7 +839,7 @@ const {
   getWeeklyCompletionStatus,
   clearCompletionRateCacheForHabit,
   clearWeeklyCompletionCacheForHabit,
-  clearCurrentStreakCacheForHabit,
+  clearStreakCacheForHabit,
   cleanupExpiredStatisticCaches,
   getMonthlyProgressData,
   calculateCompletionRate,
@@ -876,7 +876,7 @@ const {
   calculateCurrentMonthStreak,
   calculateTotalMonthCompletions,
   clearWeeklyCompletionCacheForHabit,
-  clearCurrentStreakCacheForHabit,
+  clearStreakCacheForHabit,
   clearCompletionRateCacheForHabit,
   saveHabit: persistHabit,
   triggerHabitsRef: notifyHabitsChanged,
@@ -1083,7 +1083,7 @@ function handleHabitsUpdated(payload?: { source?: string; habits?: Habit[] }): v
   habits.value = normalizeLoadedHabitState([...payload.habits]);
   habits.value.forEach(habit => {
     clearWeeklyCompletionCacheForHabit(habit.id);
-    clearCurrentStreakCacheForHabit(habit.id);
+    clearStreakCacheForHabit(habit.id);
     clearCompletionRateCacheForHabit(habit.id);
   });
   triggerRef(habits);
@@ -1102,7 +1102,7 @@ function refreshDateDependentHabitState(): void {
   habits.value = normalizeLoadedHabitState(habits.value);
   habits.value.forEach(habit => {
     clearWeeklyCompletionCacheForHabit(habit.id);
-    clearCurrentStreakCacheForHabit(habit.id);
+    clearStreakCacheForHabit(habit.id);
     clearCompletionRateCacheForHabit(habit.id);
   });
   triggerRef(habits);
@@ -1322,6 +1322,7 @@ const calculateBarHeight = (count: number) => {
 
 // 预计算小时分布的最大值，避免在模板 v-for 中重复调用 getHourDistribution
 const maxHourCount = computed(() => {
+  void statsRefreshVersion.value;
   if (!selectedHabit.value) return 1;
   const dist = getHourDistribution(selectedHabit.value);
   return Math.max(...dist.map(h => h.count), 1);
@@ -1331,14 +1332,15 @@ const maxHourCount = computed(() => {
 const selectedHabit = ref<Habit | null>(null);
 const showHabitStatsPanel = ref(false);
 const returnToMoodCalendarAfterStats = ref(false);
-// `selectedHabit` is a shallow reference to an item in the shallow habits list.
-// Bump this after mutating nested calendar data so the stats panel recomputes immediately.
+// Nested data can also change through the shallow habits list during persistence.
+// Bump this after those changes so all detail statistics recompute together.
 const statsRefreshVersion = ref(0);
 
 // 选中习惯的最长连续打卡 - 缓存计算结果避免重复计算
-const selectedHabitLongestStreak = computed(() =>
-  selectedHabit.value ? calculateLongestStreak(selectedHabit.value) : { streak: 0, startDate: null, endDate: null }
-);
+const selectedHabitLongestStreak = computed(() => {
+  void statsRefreshVersion.value;
+  return selectedHabit.value ? calculateLongestStreak(selectedHabit.value) : { streak: 0, startDate: null, endDate: null };
+});
 
 // 统计面板数据 — 使用 computed 缓存 + try-catch 防止渲染期异常导致界面卡死
 const statsMonthViewData = computed(() => {

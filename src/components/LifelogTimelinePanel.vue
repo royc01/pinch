@@ -183,13 +183,12 @@
                 class="lifelog-timeline-meta"
               >
                 <span v-if="item.meta" class="lifelog-timeline-meta-text">{{ item.meta }}</span>
-                <span
+                <span class="ariaLabel"
                   v-for="badge in item.badges || []"
                   :key="`${badge.type}-${badge.label}`"
                   :class="getBadgeClass(badge)"
                   :style="badge.style"
                   :aria-label="badge.label"
-                  :title="badge.label"
                 >
                   <Icon
                     v-if="badge.type === 'tag'"
@@ -257,7 +256,6 @@
                 type="button"
                 class="lifelog-timeline-annotation-add ariaLabel"
                 :aria-label="addAnnotationLabel"
-                :title="addAnnotationLabel"
                 @click.stop="startAnnotationEdit(item)"
               >
                 <Icon name="add" width="13" height="13" />

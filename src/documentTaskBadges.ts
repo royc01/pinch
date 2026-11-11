@@ -197,9 +197,9 @@ export function createDocumentTaskBadges(
     }
     for (const badge of badges) {
       const chip = document.createElement('span');
-      chip.className = `pinch-document-task-badge is-${badge.kind}`;
+      chip.className = `pinch-document-task-badge is-${badge.kind} ariaLabel`;
       chip.textContent = badge.text;
-      chip.title = badge.title || badge.text;
+      let label = badge.title || badge.text;
       const open = badge.dueDate && openDueDate
         ? () => openDueDate(badge.dueDate!)
         : openProperties ? () => {
@@ -207,9 +207,8 @@ export function createDocumentTaskBadges(
           openProperties(target.blockId, { x: rect.left, y: rect.bottom });
         } : undefined;
       if (open) {
-        if (badge.dueDate && openDueDate) chip.title += `\n${translate('taskScopeDialog.documentTaskDueDateOpenMonth')}`;
+        if (badge.dueDate && openDueDate) label += `\n${translate('taskScopeDialog.documentTaskDueDateOpenMonth')}`;
         chip.setAttribute('role', 'button');
-        chip.setAttribute('aria-label', chip.title);
         chip.tabIndex = 0;
         chip.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); open(); });
         chip.addEventListener('keydown', event => {
@@ -219,6 +218,7 @@ export function createDocumentTaskBadges(
           open();
         });
       }
+      chip.setAttribute('aria-label', label);
       if (badge.background) chip.style.background = badge.background;
       if (badge.color) chip.style.color = badge.color;
       container.appendChild(chip);

@@ -6,7 +6,7 @@ const MAX_PRESETS = 12;
 function isValidTarget(value: unknown): value is FocusTimerLinkedTarget {
   if (!value || typeof value !== 'object') return false;
   const target = value as Partial<FocusTimerLinkedTarget>;
-  return (target.type === 'habit' || target.type === 'task' || target.type === 'tag')
+  return (target.type === 'habit' || target.type === 'task' || target.type === 'tag' || target.type === 'goal')
     && typeof target.id === 'string'
     && typeof target.name === 'string';
 }

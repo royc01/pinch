@@ -123,7 +123,6 @@
                     type="button"
                     class="quick-create-editor-mode-switch ariaLabel"
                     :aria-label="quickCreateEditorModeSwitchLabel"
-                    :title="quickCreateEditorModeSwitchLabel"
                     :disabled="isSubmittingQuickCreate"
                     @click.stop="toggleQuickCreateEditorMode"
                   >
@@ -146,8 +145,7 @@
                   <button
                     ref="quickCreateDatePreviewRef"
                     type="button"
-                    class="quick-create-date-chip"
-                    :title="quickCreateDateSummary"
+                    class="quick-create-date-chip ariaLabel"
                     :aria-label="`${tt('taskManager.editTaskDates')}: ${quickCreateDateSummary}`"
                     @click="toggleTaskModalQuickPanel('due')"
                   >

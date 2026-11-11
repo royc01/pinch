@@ -1,8 +1,10 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import HabitTracker from '../HabitTracker.vue';
 import { getHabits, upsertHabit } from '@/api';
 import { eventBus, Events } from '@/utils/eventBus';
+
+enableAutoUnmount(afterEach);
 
 vi.mock('@/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api')>();
@@ -36,6 +38,11 @@ vi.mock('@/composables/useRewards', () => ({
   })
 }));
 
+vi.mock('@/rewardRepository', async importOriginal => ({
+  ...await importOriginal<typeof import('@/rewardRepository')>(),
+  awardHabitRewards: vi.fn().mockResolvedValue(undefined)
+}));
+
 vi.mock('@/composables/useGoals', () => ({
   useGoals: () => ({
     goalItems: { value: [] }
@@ -44,7 +51,7 @@ vi.mock('@/composables/useGoals', () => ({
 
 const HabitCardListStub = {
   props: ['sortedHabits'],
-  emits: ['toggleHabit'],
+  emits: ['toggleHabit', 'showStats'],
   template: `
     <div class="habit-card-list-stub">
       <div v-if="!sortedHabits.length" class="habit-empty">暂无习惯</div>
@@ -53,6 +60,7 @@ const HabitCardListStub = {
         <span class="habit-streak">连续打卡:{{ habit.currentStreak }}天</span>
         <span class="habit-total">总打卡:{{ habit.totalCompletions }}次</span>
         <button class="habit-toggle" type="button" @click="$emit('toggleHabit', habit.id)">打卡</button>
+        <button class="habit-stats" type="button" @click="$emit('showStats', habit)">详情</button>
       </div>
     </div>
   `
@@ -93,7 +101,7 @@ const PanelStub = {
   template: '<div v-if="show"><slot /></div>'
 };
 
-const mountHabitTracker = async () => {
+const mountHabitTracker = async (realStatsPanel = false) => {
   const wrapper = mount(HabitTracker, {
     global: {
       stubs: {
@@ -102,7 +110,7 @@ const mountHabitTracker = async () => {
         WeekDates: { template: '<div data-test="week-dates" />' },
         HabitCardList: HabitCardListStub,
         HabitModal: HabitModalStub,
-        HabitStatsPanel: PanelStub,
+        HabitStatsPanel: realStatsPanel ? false : PanelStub,
         StatisticsPanel: PanelStub,
         RewardPanel: PanelStub,
         GoalPanel: PanelStub,
@@ -229,5 +237,57 @@ describe('HabitTracker', () => {
           name: '喝水'
         })
     );
+  });
+
+  it.each(['daily', 'weekly3'] as const)('refreshes %s statistics after backfilling and cancelling a historical date', async frequency => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 10, 3, 12));
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.mocked(getHabits).mockResolvedValue([{
+      id: 'backfill',
+      name: '历史补卡',
+      frequency,
+      difficulty: 'medium',
+      completedToday: false,
+      currentStreak: 1,
+      totalCompletions: 2,
+      createdAt: '2026-10-01T00:00:00+08:00',
+      statsMonthOffset: -1,
+      calendar: [
+        { date: '2026-10-27', completed: true, completedCount: 1, targetCount: 1 },
+        { date: '2026-10-29', completed: true, completedCount: 1, targetCount: 1 }
+      ]
+    }]);
+    vi.mocked(upsertHabit).mockImplementation(async habit => JSON.parse(JSON.stringify([habit])));
+    const wrapper = await mountHabitTracker(true);
+
+    try {
+      await wrapper.find('.habit-stats').trigger('click');
+      const panel = wrapper.findComponent({ name: 'HabitStatsPanel' });
+      expect(panel.props('longestStreak').streak).toBe(1);
+      const date = '.day[aria-label="2026-10-28"]';
+
+      await wrapper.find(date).trigger('click');
+      await flushPromises();
+
+      expect(wrapper.find(date).classes()).toContain('completed');
+      expect(panel.props('totalCompletions')).toBe(3);
+      expect(panel.props('totalMonthCompletions')).toBe(0);
+      expect(panel.props('longestStreak').streak).toBe(3);
+      expect(upsertHabit).toHaveBeenCalledTimes(1);
+
+      await wrapper.find(date).trigger('click');
+      await flushPromises();
+
+      expect(wrapper.find(date).classes()).not.toContain('completed');
+      expect(panel.props('totalCompletions')).toBe(2);
+      expect(panel.props('longestStreak').streak).toBe(1);
+      expect(upsertHabit).toHaveBeenCalledTimes(2);
+    } finally {
+      wrapper.unmount();
+      confirm.mockRestore();
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
   });
 });

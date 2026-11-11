@@ -833,10 +833,8 @@ function createMobileBreadcrumbTaskButton() {
   button.className = 'block__icon fn__flex-center ariaLabel';
   button.dataset.pinchMobileTaskCreate = 'true';
   button.innerHTML = '<svg style="width:18px;height:18px;"><use xlink:href="#ht-custom-icon"></use></svg>';
-  const buttonLabel = translate('task.new', 'New task');
   const longPressHint = translate('task.newLongPressOpenHome', 'New task (long press to open Pinch home)');
-  button.setAttribute('aria-label', buttonLabel);
-  button.setAttribute('title', longPressHint);
+  button.setAttribute('aria-label', longPressHint);
   button.addEventListener('pointerdown', (event) => {
     event.stopPropagation();
     startLongPress(event);

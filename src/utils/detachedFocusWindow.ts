@@ -1012,6 +1012,69 @@ const DETACHED_FOCUS_ICON_MAP = {
   }
 } as const;
 
+const DETACHED_ARIA_LABEL_TOOLTIPS = String.raw`
+<style>
+  .pinch-aria-tooltip {
+    position: fixed;
+    z-index: 2147483647;
+    box-sizing: border-box;
+    max-width: calc(100vw - 8px);
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: var(--b3-theme-on-background, #222);
+    color: var(--b3-theme-background, #fff);
+    font: 12px/1.4 sans-serif;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+  }
+</style>
+<script>
+  (() => {
+    const tooltip = document.createElement('div');
+    tooltip.className = 'pinch-aria-tooltip';
+    tooltip.setAttribute('role', 'tooltip');
+    tooltip.hidden = true;
+    document.body.appendChild(tooltip);
+    let anchor = null;
+    let timer;
+    function hide() {
+      clearTimeout(timer);
+      anchor = null;
+      tooltip.hidden = true;
+    }
+    function show(event) {
+      const target = event.target instanceof Element ? event.target.closest('.ariaLabel[aria-label]') : null;
+      if (target === anchor) return;
+      hide();
+      if (!target || !target.getAttribute('aria-label')) return;
+      anchor = target;
+      timer = setTimeout(() => {
+        if (!target.isConnected) { hide(); return; }
+        tooltip.textContent = target.getAttribute('aria-label');
+        tooltip.hidden = false;
+        const rect = target.getBoundingClientRect();
+        const left = rect.left + (rect.width - tooltip.offsetWidth) / 2;
+        const top = rect.bottom + 6 + tooltip.offsetHeight <= innerHeight ? rect.bottom + 6 : rect.top - tooltip.offsetHeight - 6;
+        tooltip.style.left = Math.max(4, Math.min(left, innerWidth - tooltip.offsetWidth - 4)) + 'px';
+        tooltip.style.top = Math.max(4, Math.min(top, innerHeight - tooltip.offsetHeight - 4)) + 'px';
+      }, 450);
+    }
+    function leave(event) {
+      if (anchor && event.relatedTarget instanceof Node && anchor.contains(event.relatedTarget)) return;
+      hide();
+    }
+    document.addEventListener('pointerover', show);
+    document.addEventListener('focusin', show);
+    document.addEventListener('pointerout', leave);
+    document.addEventListener('focusout', leave);
+    document.addEventListener('pointerdown', hide);
+    document.addEventListener('scroll', hide, true);
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') hide(); });
+    window.addEventListener('blur', hide);
+  })();
+</script>`;
+
 const DETACHED_FOCUS_WINDOW_STYLES_V2 = String.raw`
     :root {
       --b3-theme-background: #ffffff;
@@ -1716,6 +1779,8 @@ function buildDetachedFocusWindowHtmlV2(initialState: DetachedFocusWindowState):
     customWhiteNoise: translate('taskScopeDialog.customWhiteNoise'),
     task: translate('focusTimer.task'),
     habit: translate('focusTimer.habit'),
+    goal: translate('goalPanel.goalType'),
+    tag: translate('focusTimer.tag'),
     typeSeparator: translate('focusTimer.typeSeparator'),
     openTargetPrefix: translate('focusTimer.openTargetPrefix'),
     noLinkablePrefix: translate('focusTimer.noLinkablePrefix'),
@@ -1767,11 +1832,11 @@ ${DETACHED_FOCUS_WINDOW_STYLES_V2}
       <button
         id="targetButton"
         type="button"
-        class="floating-focus__target"
+        class="floating-focus__target ariaLabel"
         data-no-drag
         hidden
       ></button>
-      <span id="targetLabel" class="floating-focus__target-label" hidden></span>
+      <span id="targetLabel" class="floating-focus__target-label ariaLabel" hidden></span>
       <button
         id="durationButton"
         type="button"
@@ -1915,7 +1980,7 @@ ${DETACHED_FOCUS_WINDOW_STYLES_V2}
               <button id="customWhiteNoiseButton" type="button" class="white-noise-option ariaLabel" data-sound="custom" aria-label="${htmlText.customWhiteNoise}">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.65 2.24a1 1 0 0 0-.8-.23l-13 2A1 1 0 0 0 7 5v10.35A3.45 3.45 0 0 0 5.5 15a3.5 3.5 0 1 0 3.5 3.5v-7.64L20 9.17v4.18A3.45 3.45 0 0 0 18.5 13a3.5 3.5 0 1 0 3.5 3.5V3a1 1 0 0 0-.35-.76ZM5.5 20A1.5 1.5 0 1 1 7 18.5 1.5 1.5 0 0 1 5.5 20Zm13-2A1.5 1.5 0 1 1 20 16.5 1.5 1.5 0 0 1 18.5 18ZM20 7.14 9 8.83v-3l11-1.66Z" /></svg>
               </button>
-              <button id="whiteNoiseSettingsButton" type="button" class="white-noise-option ariaLabel" aria-label="${htmlText.settings}" title="${htmlText.settings}">
+              <button id="whiteNoiseSettingsButton" type="button" class="white-noise-option ariaLabel" aria-label="${htmlText.settings}">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.12 7.12 0 0 0-1.63-.94L14.5 2.78A.49.49 0 0 0 14 2.4h-4a.49.49 0 0 0-.49.38l-.36 2.54c-.59.24-1.13.55-1.63.94l-2.39-.96a.49.49 0 0 0-.61.22L2.6 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.08.63-.08.94s.03.63.08.94L2.72 14.52a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.31.61.22l2.39-.96c.5.39 1.04.71 1.63.94l.36 2.54c.04.24.24.42.49.42h4c.25 0 .46-.18.5-.42l.36-2.54c.59-.24 1.13-.55 1.63-.94l2.39.96c.22.09.48 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.04-1.58ZM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5Z" /></svg>
               </button>
             </div>
@@ -2044,8 +2109,8 @@ ${DETACHED_FOCUS_WINDOW_STYLES_V2}
       container.innerHTML = values.map((value, index) => {
         const left = values.length > 1 ? (index / (values.length - 1)) * 100 : 0;
         const label = value === 'unlimited' ? '∞' : (value === 'custom' ? I18N.customDurationMark : value);
-        const title = value === 'custom' ? ' title="' + I18N.customDuration + '"' : '';
-        return '<span class="duration-mark"' + title + ' style="left:' + left + '%">' + label + '</span>';
+        const hint = value === 'custom' ? ' aria-label="' + I18N.customDuration + '"' : '';
+        return '<span class="duration-mark ariaLabel"' + hint + ' style="left:' + left + '%">' + label + '</span>';
       }).join('');
     }
 
@@ -2501,11 +2566,11 @@ ${DETACHED_FOCUS_WINDOW_STYLES_V2}
       if (!state.linkedTarget) {
         return '';
       }
-      return (state.linkedTarget.type === 'task' ? I18N.task : I18N.habit) + I18N.typeSeparator + state.linkedTarget.name;
+      return (I18N[state.linkedTarget.type] || I18N.habit) + I18N.typeSeparator + state.linkedTarget.name;
     }
 
     function canOpenLinkedTarget() {
-      return !!state.linkedTarget && (state.linkedTarget.type === 'habit' || !!state.linkedTarget.blockId);
+      return !!state.linkedTarget && (state.linkedTarget.type === 'goal' || state.linkedTarget.type === 'habit' || !!state.linkedTarget.blockId);
     }
 
     function isLinkedTargetLocked() {
@@ -2521,7 +2586,7 @@ ${DETACHED_FOCUS_WINDOW_STYLES_V2}
         return target.emoji;
       }
 
-      return target.type === 'task' ? '✅' : '📝';
+      return target.type === 'goal' ? '🎯' : target.type === 'tag' ? '🏷️' : target.type === 'task' ? '✅' : '📝';
     }
 
     function isImageIcon(icon) {
@@ -2928,7 +2993,7 @@ ${DETACHED_FOCUS_WINDOW_STYLES_V2}
       durationButtonEl.hidden = active;
       durationButtonEl.textContent = state.timerMode === 'countup' ? '00:00' : String(state.selectedDuration).padStart(2, '0') + ':00';
       durationButtonEl.disabled = active;
-      durationButtonEl.title = I18N.cycleDuration;
+      durationButtonEl.setAttribute('aria-label', I18N.cycleDuration);
       settingsToggleEl.setAttribute('aria-expanded', state.showSettings ? 'true' : 'false');
       settingsToggleEl.hidden = active;
       progressTrackEl.hidden = !state.linkedTarget && !active;
@@ -2943,8 +3008,8 @@ ${DETACHED_FOCUS_WINDOW_STYLES_V2}
       targetLabelEl.hidden = !state.linkedTarget || canOpenLinkedTarget();
       targetButtonEl.textContent = label;
       targetLabelEl.textContent = label;
-      targetButtonEl.title = label;
-      targetLabelEl.title = label;
+      targetButtonEl.setAttribute('aria-label', label);
+      targetLabelEl.setAttribute('aria-label', label);
 
       const linkedTargetLocked = isLinkedTargetLocked();
       const filteredTargetOptions = getFilteredTargetOptions();
@@ -3547,6 +3612,7 @@ ${DETACHED_FOCUS_WINDOW_STYLES_V2}
     updateFromHost(initialState);
     render();
   </script>
+  ${DETACHED_ARIA_LABEL_TOOLTIPS}
 </body>
 </html>`;
 }
@@ -3754,7 +3820,7 @@ async function handleDetachedFocusRequest(_event: unknown, request?: DetachedFoc
       const celebration = variant === 'focus-complete'
         ? `<style>.celebration{position:absolute!important;inset:0!important;width:auto!important;height:auto!important;margin:0!important;overflow:hidden;pointer-events:none;z-index:1}.celebration__halo{position:absolute!important;inset:auto!important;top:calc(50% - 56px)!important;left:calc(50% - 56px)!important;width:112px!important;height:112px!important}.celebration__mark{position:absolute!important;inset:auto!important;top:calc(50% - 65px)!important;left:calc(50% - 65px)!important;width:130px!important;height:130px!important}.celebration i{top:-28px!important;left:var(--x)!important;margin-left:0!important;width:var(--w)!important;height:var(--h)!important;background:var(--c)!important;animation:full-confetti var(--dur) linear var(--d) infinite!important}@keyframes full-confetti{0%{opacity:0;transform:translate3d(0,-20px,0) rotate(0deg)}8%,88%{opacity:.9}100%{opacity:0;transform:translate3d(var(--drift),calc(65vh + 36px),0) rotate(var(--turn))}}</style><div class="celebration" aria-hidden="true"><div class="celebration__halo"></div><div class="celebration__mark">✦</div>${Array.from({ length: 28 }, (_, index) => { const colors = ['#d0a06c', '#e7cf9c', '#bd8a5d', '#f1dfbd']; const x = 3 + ((index * 37) % 94); const drift = ((index * 43) % 120) - 60; const delay = ((index * 37) % 600) / 100; const duration = 4.2 + ((index * 13) % 25) / 10; const width = 4 + (index % 3); const height = 12 + ((index * 7) % 12); const turn = 160 + ((index * 47) % 240); return `<i style="--x:${x}%;--drift:${drift}px;--d:-${delay}s;--dur:${duration}s;--w:${width}px;--h:${height}px;--turn:${turn}deg;--c:${colors[index % colors.length]}"></i>`; }).join('')}</div>`
         : '';
-      const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--accent:#7ba8a3;--accent-rgb:123,168,163}body[data-variant="short-break"]{--accent:#8ea7d1;--accent-rgb:142,167,209}body[data-variant="focus-complete"]{--accent:#d0a06c;--accent-rgb:208,160,108}body{margin:0;display:grid;place-items:center;min-height:100vh;overflow:hidden;background:rgba(0,0,0,.5);font-family:${theme.fontFamily};}body::before{content:"";position:fixed;width:46vw;height:46vw;border-radius:50%;background:radial-gradient(circle,rgba(var(--accent-rgb),.22),transparent 68%);filter:blur(18px);animation:breathe 5s ease-in-out infinite;pointer-events:none}main{box-sizing:border-box;position:relative;width:80vw;height:65vh;overflow:hidden;padding:24px;border:1px solid rgba(var(--accent-rgb),.38);border-radius:16px;background:linear-gradient(135deg,rgba(var(--accent-rgb),.09),transparent 42%),${theme.background};box-shadow:0 24px 70px rgba(0,0,0,.3),${theme.shadow};text-align:center;color:${theme.text};display:grid;place-content:center}main::before{content:"";position:absolute;inset:22px;border:1px solid rgba(var(--accent-rgb),.18);border-radius:10px;pointer-events:none}section{position:relative;max-width:420px;padding:36px}button{position:absolute;z-index:2;top:20px;right:20px;width:32px;height:32px;border:1px solid transparent;border-radius:50%;background:transparent;color:${theme.subtleText};font-size:22px;line-height:1;cursor:pointer}button:hover{border-color:rgba(var(--accent-rgb),.35);background:rgba(var(--accent-rgb),.1);color:${theme.text}}h1{margin:0;color:var(--accent);font-size:20px;font-weight:600;letter-spacing:.12em}p{margin:14px 0 0;color:${theme.subtleText};font-size:14px;letter-spacing:.04em;line-height:1.7}strong{display:inline-block;margin-top:28px;padding:11px 20px;border:1px solid rgba(var(--accent-rgb),.35);border-radius:999px;background:rgba(var(--accent-rgb),.1);color:var(--accent);font-size:30px;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:.06em}.celebration{position:relative;width:130px;height:112px;margin:0 auto 18px}.celebration__halo{position:absolute;inset:10px;border:1px solid rgba(var(--accent-rgb),.34);border-radius:50%;box-shadow:0 0 32px rgba(var(--accent-rgb),.24);animation:halo 2.8s ease-in-out infinite}.celebration__mark{position:absolute;inset:0;display:grid;place-items:center;color:var(--accent);font-size:64px;line-height:1;text-shadow:0 3px 16px rgba(var(--accent-rgb),.35);animation:mark 2.8s ease-in-out infinite}.celebration i{position:absolute;top:-12px;left:50%;width:5px;height:14px;border-radius:4px;background:var(--accent);opacity:0;animation:confetti 2.9s cubic-bezier(.2,.7,.2,1) infinite}.celebration i:nth-of-type(1){margin-left:-58px;animation-delay:.1s;transform:rotate(18deg)}.celebration i:nth-of-type(2){margin-left:-38px;background:#e7cf9c;animation-delay:.48s;transform:rotate(-24deg)}.celebration i:nth-of-type(3){margin-left:-16px;animation-delay:.22s;transform:rotate(33deg)}.celebration i:nth-of-type(4){margin-left:8px;background:#e7cf9c;animation-delay:.7s;transform:rotate(-15deg)}.celebration i:nth-of-type(5){margin-left:31px;animation-delay:.35s;transform:rotate(28deg)}.celebration i:nth-of-type(6){margin-left:51px;background:#e7cf9c;animation-delay:.88s;transform:rotate(-31deg)}.celebration i:nth-of-type(7){margin-left:-5px;animation-delay:1.1s;transform:rotate(13deg)}.celebration i:nth-of-type(8){margin-left:21px;background:#e7cf9c;animation-delay:1.35s;transform:rotate(-20deg)}@keyframes breathe{50%{transform:scale(1.12);opacity:.74}}@keyframes halo{50%{transform:scale(1.12);opacity:.45}}@keyframes mark{50%{transform:translateY(-5px) scale(1.04)}}@keyframes confetti{10%{opacity:1}85%{opacity:1}100%{top:105px;opacity:0;transform:translateX(var(--drift,0)) rotate(210deg)}}</style></head><body data-variant="${variant}"><main><button id="close" type="button" aria-label="${escapeHtml(translate('common.close'))}" title="${escapeHtml(translate('common.close'))}">×</button><section>${celebration}<h1>${title}</h1><p>${body}</p><strong id="count">${duration}${secondSuffix}</strong></section></main><script>const {ipcRenderer}=require('electron');const channel=${serializeForScript(DETACHED_FOCUS_REQUEST_CHANNEL)};document.getElementById('close').addEventListener('click',()=>{ipcRenderer.invoke(channel,{type:'cancel-micro-break'}).catch(()=>{});window.close()});let n=${duration};setInterval(()=>{n-=1;document.getElementById('count').textContent=n+'${secondSuffix}';if(n<=0)window.close()},1000)</script></body></html>`;
+      const html = `<!doctype html><html><head><meta charset="utf-8"><style>:root{--accent:#7ba8a3;--accent-rgb:123,168,163}body[data-variant="short-break"]{--accent:#8ea7d1;--accent-rgb:142,167,209}body[data-variant="focus-complete"]{--accent:#d0a06c;--accent-rgb:208,160,108}body{margin:0;display:grid;place-items:center;min-height:100vh;overflow:hidden;background:rgba(0,0,0,.5);font-family:${theme.fontFamily};}body::before{content:"";position:fixed;width:46vw;height:46vw;border-radius:50%;background:radial-gradient(circle,rgba(var(--accent-rgb),.22),transparent 68%);filter:blur(18px);animation:breathe 5s ease-in-out infinite;pointer-events:none}main{box-sizing:border-box;position:relative;width:80vw;height:65vh;overflow:hidden;padding:24px;border:1px solid rgba(var(--accent-rgb),.38);border-radius:16px;background:linear-gradient(135deg,rgba(var(--accent-rgb),.09),transparent 42%),${theme.background};box-shadow:0 24px 70px rgba(0,0,0,.3),${theme.shadow};text-align:center;color:${theme.text};display:grid;place-content:center}main::before{content:"";position:absolute;inset:22px;border:1px solid rgba(var(--accent-rgb),.18);border-radius:10px;pointer-events:none}section{position:relative;max-width:420px;padding:36px}button{position:absolute;z-index:2;top:20px;right:20px;width:32px;height:32px;border:1px solid transparent;border-radius:50%;background:transparent;color:${theme.subtleText};font-size:22px;line-height:1;cursor:pointer}button:hover{border-color:rgba(var(--accent-rgb),.35);background:rgba(var(--accent-rgb),.1);color:${theme.text}}h1{margin:0;color:var(--accent);font-size:20px;font-weight:600;letter-spacing:.12em}p{margin:14px 0 0;color:${theme.subtleText};font-size:14px;letter-spacing:.04em;line-height:1.7}strong{display:inline-block;margin-top:28px;padding:11px 20px;border:1px solid rgba(var(--accent-rgb),.35);border-radius:999px;background:rgba(var(--accent-rgb),.1);color:var(--accent);font-size:30px;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:.06em}.celebration{position:relative;width:130px;height:112px;margin:0 auto 18px}.celebration__halo{position:absolute;inset:10px;border:1px solid rgba(var(--accent-rgb),.34);border-radius:50%;box-shadow:0 0 32px rgba(var(--accent-rgb),.24);animation:halo 2.8s ease-in-out infinite}.celebration__mark{position:absolute;inset:0;display:grid;place-items:center;color:var(--accent);font-size:64px;line-height:1;text-shadow:0 3px 16px rgba(var(--accent-rgb),.35);animation:mark 2.8s ease-in-out infinite}.celebration i{position:absolute;top:-12px;left:50%;width:5px;height:14px;border-radius:4px;background:var(--accent);opacity:0;animation:confetti 2.9s cubic-bezier(.2,.7,.2,1) infinite}.celebration i:nth-of-type(1){margin-left:-58px;animation-delay:.1s;transform:rotate(18deg)}.celebration i:nth-of-type(2){margin-left:-38px;background:#e7cf9c;animation-delay:.48s;transform:rotate(-24deg)}.celebration i:nth-of-type(3){margin-left:-16px;animation-delay:.22s;transform:rotate(33deg)}.celebration i:nth-of-type(4){margin-left:8px;background:#e7cf9c;animation-delay:.7s;transform:rotate(-15deg)}.celebration i:nth-of-type(5){margin-left:31px;animation-delay:.35s;transform:rotate(28deg)}.celebration i:nth-of-type(6){margin-left:51px;background:#e7cf9c;animation-delay:.88s;transform:rotate(-31deg)}.celebration i:nth-of-type(7){margin-left:-5px;animation-delay:1.1s;transform:rotate(13deg)}.celebration i:nth-of-type(8){margin-left:21px;background:#e7cf9c;animation-delay:1.35s;transform:rotate(-20deg)}@keyframes breathe{50%{transform:scale(1.12);opacity:.74}}@keyframes halo{50%{transform:scale(1.12);opacity:.45}}@keyframes mark{50%{transform:translateY(-5px) scale(1.04)}}@keyframes confetti{10%{opacity:1}85%{opacity:1}100%{top:105px;opacity:0;transform:translateX(var(--drift,0)) rotate(210deg)}}</style></head><body data-variant="${variant}"><main><button id="close" type="button" class="ariaLabel" aria-label="${escapeHtml(translate('common.close'))}">×</button><section>${celebration}<h1>${title}</h1><p>${body}</p><strong id="count">${duration}${secondSuffix}</strong></section></main><script>const {ipcRenderer}=require('electron');const channel=${serializeForScript(DETACHED_FOCUS_REQUEST_CHANNEL)};document.getElementById('close').addEventListener('click',()=>{ipcRenderer.invoke(channel,{type:'cancel-micro-break'}).catch(()=>{});window.close()});let n=${duration};setInterval(()=>{n-=1;document.getElementById('count').textContent=n+'${secondSuffix}';if(n<=0)window.close()},1000)</script>${DETACHED_ARIA_LABEL_TOOLTIPS}</body></html>`;
       const imageSlot = variant === 'focus-complete'
         ? `<img class="focus-complete-award" src="${escapeHtml(awardImageUrl)}" alt="" />`
         : variant === 'short-break'

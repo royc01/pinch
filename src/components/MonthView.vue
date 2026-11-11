@@ -55,7 +55,6 @@
             class="month-task-collapse-btn ariaLabel"
             :class="{ active: isTasksCollapsed }"
             :aria-label="t(isTasksCollapsed ? 'monthView.expand' : 'monthView.collapse')"
-            :title="t(isTasksCollapsed ? 'monthView.expand' : 'monthView.collapse')"
             @click="toggleTasksCollapsed"
           >
             <svg v-if="!isTasksCollapsed" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">
@@ -181,9 +180,8 @@
               >
                 <span
                   v-if="isCalendarSubtask(task)"
-                  class="calendar-subtask-marker"
-                  :title="getCalendarSubtaskParentTitle(task)"
-                  aria-label="sub"
+                  class="calendar-subtask-marker ariaLabel"
+                  :aria-label="getCalendarSubtaskParentTitle(task)"
                 >sub</span>
                 <div 
                   v-if="!isHabitTaskChip(task)"
@@ -343,9 +341,8 @@
           >
             <span
               v-if="isCalendarSubtask(task)"
-              class="calendar-subtask-marker"
-              :title="getCalendarSubtaskParentTitle(task)"
-              aria-label="sub"
+              class="calendar-subtask-marker ariaLabel"
+              :aria-label="getCalendarSubtaskParentTitle(task)"
             >sub</span>
             <span v-if="!isRepeatTaskEntity(task)" class="month-day-task-chip-accent"></span>
             <svg

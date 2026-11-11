@@ -154,7 +154,7 @@ const checkin = useHabitCheckin({
   calculateCurrentMonthStreak: statistics.calculateCurrentMonthStreak,
   calculateTotalMonthCompletions: statistics.calculateTotalMonthCompletions,
   clearWeeklyCompletionCacheForHabit: statistics.clearWeeklyCompletionCacheForHabit,
-  clearCurrentStreakCacheForHabit: statistics.clearCurrentStreakCacheForHabit,
+  clearStreakCacheForHabit: statistics.clearStreakCacheForHabit,
   clearCompletionRateCacheForHabit: statistics.clearCompletionRateCacheForHabit,
   saveHabit: persistHabit, triggerHabitsRef: () => {}, animationOriginalStatus: ref({}),
   showAnimation: ref(false), animationHabitId: ref(null), playBubbleSound: () => {}
@@ -219,7 +219,7 @@ async function undoLastCheckin(): Promise<void> {
     if (entry.previousDay) copy.calendar.push(JSON.parse(JSON.stringify(entry.previousDay)));
     copy.completedToday = getHabitDayProgress(copy, entry.date).fulfilled;
     copy.totalCompletions = copy.calendar.filter(day => getHabitDayProgress(copy, day.date).fulfilled).length;
-    statistics.clearCurrentStreakCacheForHabit(copy.id);
+    statistics.clearStreakCacheForHabit(copy.id);
     copy.currentStreak = statistics.calculateCurrentStreak(copy);
     await persistHabit(copy);
     if (undoCheckin.value === entry) undoCheckin.value = null;

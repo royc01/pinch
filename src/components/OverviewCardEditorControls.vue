@@ -1,6 +1,6 @@
 <template>
   <div class="overview-card-editor-controls" role="group" :aria-label="label">
-    <span class="overview-card-drag-handle" :title="dragLabel" aria-hidden="true">⠿</span>
+    <span class="overview-card-drag-handle ariaLabel" :aria-label="dragLabel" aria-hidden="true">⠿</span>
     <button type="button" class="overview-card-hide" :aria-label="hideLabel" @click.stop="emit('hide')" @dragstart.stop.prevent>{{ t('personalStats.hideCard') }}</button>
   </div>
 </template>

@@ -84,6 +84,36 @@ describe('UserSettingsManager', () => {
     expect(pluginMock.loadData).not.toHaveBeenCalled();
   });
 
+  it('restores notebook source visibility separately from collection scope', async () => {
+    pluginMock.loadData.mockResolvedValue(null);
+    const manager = new UserSettingsManager();
+    expect((await manager.load()).taskManager.hiddenNotebookIds).toEqual([]);
+    await manager.update('taskManager', { hiddenNotebookIds: ['nb'], excludedNotebookIds: [] });
+    const persisted = vi.mocked(globalThis.localStorage.setItem).mock.calls.at(-1)![1];
+    vi.mocked(globalThis.localStorage.getItem).mockReturnValue(persisted);
+    expect(new UserSettingsManager().loadLocalSnapshot()?.taskManager).toMatchObject({
+      hiddenNotebookIds: ['nb'], excludedNotebookIds: []
+    });
+  });
+
+  it('defaults goal task lists to collapsed and persists expanded choices through plugin storage and a fresh load', async () => {
+    pluginMock.loadData.mockResolvedValue(null);
+    const manager = new UserSettingsManager();
+    expect((await manager.load()).sidebar.expandedGoalTaskListIds).toEqual([]);
+    await manager.update('sidebar', { expandedGoalTaskListIds: ['parent', 'child'] });
+    expect(pluginMock.saveData).toHaveBeenLastCalledWith('Stand-settings', expect.objectContaining({
+      sidebar: expect.objectContaining({ expandedGoalTaskListIds: ['parent', 'child'] })
+    }));
+    const persisted = pluginMock.saveData.mock.calls.at(-1)![1];
+    pluginMock.loadData.mockResolvedValue(persisted);
+    const reloaded = new UserSettingsManager();
+    expect((await reloaded.load()).sidebar.expandedGoalTaskListIds).toEqual(['parent', 'child']);
+
+    await reloaded.update('sidebar', { expandedGoalTaskListIds: ['child'] });
+    vi.mocked(globalThis.localStorage.getItem).mockReturnValue(vi.mocked(globalThis.localStorage.setItem).mock.calls.at(-1)![1]);
+    expect(new UserSettingsManager().loadLocalSnapshot()?.sidebar.expandedGoalTaskListIds).toEqual(['child']);
+  });
+
   it('uses the local snapshot for direct loads too', async () => {
     const storage = {
       getItem: vi.fn().mockReturnValue(JSON.stringify({ taskManager: { filterSource: 'notebook:notebook-a' } })),

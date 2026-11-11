@@ -15,7 +15,7 @@ interface UseHabitCheckinOptions {
   calculateCurrentMonthStreak: (habit: Habit) => number;
   calculateTotalMonthCompletions: (habit: Habit) => number;
   clearWeeklyCompletionCacheForHabit: (habitId: string) => void;
-  clearCurrentStreakCacheForHabit: (habitId: string) => void;
+  clearStreakCacheForHabit: (habitId: string) => void;
   clearCompletionRateCacheForHabit: (habitId: string) => void;
   saveHabit: (habit: Habit) => Promise<void>;
   triggerHabitsRef: () => void;
@@ -43,7 +43,7 @@ export const useHabitCheckin = ({
   calculateCurrentMonthStreak,
   calculateTotalMonthCompletions,
   clearWeeklyCompletionCacheForHabit,
-  clearCurrentStreakCacheForHabit,
+  clearStreakCacheForHabit,
   clearCompletionRateCacheForHabit,
   saveHabit,
   triggerHabitsRef,
@@ -132,7 +132,7 @@ export const useHabitCheckin = ({
     habit.totalCompletions = habit.calendar.filter(day =>
       day.completed && (habit.frequency !== 'custom' || isHabitScheduledOnDate(habit, parseDate(day.date)))
     ).length;
-    clearCurrentStreakCacheForHabit(habit.id);
+    clearStreakCacheForHabit(habit.id);
     habit.currentStreak = calculateCurrentStreak(habit);
     const nextWeeklyCompleted = habit.frequency?.startsWith('weekly')
       ? (() => {
@@ -190,7 +190,7 @@ export const useHabitCheckin = ({
       clearWeeklyCompletionCacheForHabit(habit.id);
     }
 
-    clearCurrentStreakCacheForHabit(habit.id);
+    clearStreakCacheForHabit(habit.id);
     clearCompletionRateCacheForHabit(habit.id);
 
     processRewardPayload(rewardPayload);
@@ -225,7 +225,7 @@ export const useHabitCheckin = ({
       day.completed && (habit.frequency !== 'custom' || isHabitScheduledOnDate(habit, parseDate(day.date)))
     ).length;
     clearWeeklyCompletionCacheForHabit(habit.id);
-    clearCurrentStreakCacheForHabit(habit.id);
+    clearStreakCacheForHabit(habit.id);
     clearCompletionRateCacheForHabit(habit.id);
     habit.currentStreak = calculateCurrentStreak(habit);
     delete animationOriginalStatus.value[habit.id];

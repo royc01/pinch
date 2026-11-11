@@ -211,8 +211,8 @@
                    style="accent-color: var(--b3-theme-on-background)" />
             <div class="duration-marks">
               <span v-for="(mark, index) in durationOptions" :key="`${mark}-${index}`"
-                    class="duration-mark"
-                    :title="mark === 'custom' ? t('focusTimer.customDuration') : undefined"
+                    class="duration-mark ariaLabel"
+                    :aria-label="mark === 'custom' ? t('focusTimer.customDuration') : undefined"
                     :style="{ left: `${(index / (durationOptions.length - 1)) * 100}%` }">
                 {{ mark === 'unlimited' ? t('focusTimer.unlimited') : mark === 'custom' ? t('focusTimer.customDurationMark') : mark }}
               </span>
@@ -897,13 +897,13 @@ const backfillTargetLabel = computed(() => {
 });
 const isLinkedTargetLocked = computed(() => isRunning.value || isPaused.value);
 const canOpenLinkedTarget = computed(() =>
-  !!linkedTarget.value && (linkedTarget.value.type === 'habit' || linkedTarget.value.type === 'task' && !!linkedTarget.value.blockId)
+  !!linkedTarget.value && (linkedTarget.value.type === 'goal' || linkedTarget.value.type === 'habit' || linkedTarget.value.type === 'task' && !!linkedTarget.value.blockId)
 );
 const linkedTargetDisplayEmoji = computed(() => {
   if (linkedTarget.value?.emoji) {
     return linkedTarget.value.emoji;
   }
-  return linkedTarget.value?.type === 'task' ? '✅' : linkedTarget.value?.type === 'tag' ? '🏷️' : '📝';
+  return linkedTarget.value?.type === 'goal' ? '🎯' : linkedTarget.value?.type === 'task' ? '✅' : linkedTarget.value?.type === 'tag' ? '🏷️' : '📝';
 });
 const linkedTargetDisplayLabel = computed(() => {
   if (!linkedTarget.value) {
@@ -1064,7 +1064,7 @@ const loadTagTargetOptions = async () => {
 };
 
 function getFocusTargetTypeLabel(type: FocusTimerLinkedTarget['type']): string {
-  return type === 'habit' ? t('focusTimer.habit') : type === 'tag' ? t('focusTimer.tag') : t('focusTimer.task');
+  return type === 'goal' ? t('goalPanel.goalType') : type === 'habit' ? t('focusTimer.habit') : type === 'tag' ? t('focusTimer.tag') : t('focusTimer.task');
 }
 
 const openTargetPicker = async (mode: 'habit' | 'task' | 'tag') => {
@@ -1151,7 +1151,7 @@ const getTargetEmoji = (target: FocusTimerLinkedTarget) => {
   if (target.emoji) {
     return target.emoji;
   }
-  return target.type === 'task' ? '✅' : target.type === 'tag' ? '🏷️' : '📝';
+  return target.type === 'goal' ? '🎯' : target.type === 'task' ? '✅' : target.type === 'tag' ? '🏷️' : '📝';
 };
 
 const isTargetPreset = (target: FocusTimerLinkedTarget) =>
@@ -1447,6 +1447,7 @@ function timeToSortMinutes(time: string, fallback: number): number {
 }
 
 function formatBackfillFocusTarget(event: FocusLifelogEvent): string {
+  if (event.targetType === 'goal') return t('goalPanel.goalType');
   if (event.targetType === 'habit') {
     return t('focusTimer.habit');
   }

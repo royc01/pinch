@@ -108,19 +108,19 @@
             <div
               v-if="row.kind === 'section'"
               class="gantt-row-label gantt-section-label ariaLabel"
-              :class="{ collapsed: row.collapsed, 'goal-drop-target': isGoalRenderRowDropTarget(row), 'is-row-hovered': isRenderRowHovered(row) }"
+              :class="{ collapsed: row.collapsed, 'is-goal-subgoal': row.goalDepth > 0, 'goal-drop-target': isGoalRenderRowDropTarget(row), 'is-row-hovered': isRenderRowHovered(row) }"
               role="button"
               tabindex="0"
               :aria-label="row.title"
               :aria-expanded="!row.collapsed"
-              :style="{ gridRow: `${rowIndex + 2}` }"
+              :style="{ gridRow: `${rowIndex + 2}`, '--gantt-goal-indent': `${(row.goalDepth || 0) * 22}px` }"
               @click="toggleSection(row.sectionId)"
               @keydown.enter.prevent="toggleSection(row.sectionId)"
               @keydown.space.prevent="toggleSection(row.sectionId)"
             >
               <span class="gantt-section-toggle" aria-hidden="true"><Icon name="chevronDown" width="16" height="16" /></span>
               <EmojiIcon v-if="row.emoji" class="gantt-section-icon" :value="row.emoji" />
-               <button type="button" class="gantt-row-title gantt-row-title-btn b3-typography" @pointerdown.stop @mousedown.stop @click.stop.prevent="emit('manage-goals')">{{ row.title }}</button>
+               <button type="button" class="gantt-row-title gantt-row-title-btn b3-typography" @pointerdown.stop @mousedown.stop @click.stop.prevent="openGoalSection(row.sectionId)">{{ row.title }}</button>
                <button
                  v-if="groupMode === 'document'"
                  type="button"
@@ -133,8 +133,8 @@
                  <Icon name="add" width="16" height="16" />
                </button>
                <span v-if="row.dueDateLabel" class="goal-due-date-info" :class="{ 'is-overdue': row.isOverdue }">{{ row.dueDateLabel }}</span>
-              <span class="gantt-section-count is-progress" :class="{ overdue: row.isOverdue, risk: row.hasScheduleRisk, completed: row.completedTasks >= row.taskCount }" :style="{ '--gantt-section-progress': `${row.summaryProgress}%` }" :title="row.summaryTitle">
-                <span class="gantt-section-progress-text">{{ row.summaryProgress }} %</span><span class="gantt-section-progress-ring" aria-hidden="true"></span>
+              <span class="gantt-section-count is-progress ariaLabel" :class="{ overdue: row.isOverdue, risk: row.hasScheduleRisk, completed: row.summaryProgress >= 100 }" :style="{ '--gantt-section-progress': `${row.summaryProgress}%` }" :aria-label="row.summaryTitle">
+                <span class="gantt-section-progress-text">{{ row.habitWeeks?.length ? row.summaryText : `${row.summaryProgress} %` }}</span><span class="gantt-section-progress-ring" aria-hidden="true"></span>
               </span>
             </div>
             <div
@@ -267,6 +267,7 @@
             class="gantt-row-label gantt-section-label ariaLabel"
             :class="{
               collapsed: row.collapsed,
+              'is-goal-subgoal': row.goalDepth > 0,
               'group-start': shouldOffsetGroupStart(rowIndex),
               'goal-drop-target': isGoalRenderRowDropTarget(row),
               'is-row-hovered': isRenderRowHovered(row)
@@ -276,7 +277,7 @@
             :aria-label="row.title"
             :aria-expanded="!row.collapsed"
             :data-goal-section-id="getGoalSectionIdForRenderRow(row) || undefined"
-            :style="{ gridColumn: '1', gridRow: `${rowIndex + 2}` }"
+            :style="{ gridColumn: '1', gridRow: `${rowIndex + 2}`, '--gantt-goal-indent': `${(row.goalDepth || 0) * 22}px` }"
             @click="toggleSection(row.sectionId)"
             @keydown.enter.prevent="toggleSection(row.sectionId)"
             @keydown.space.prevent="toggleSection(row.sectionId)"
@@ -290,7 +291,7 @@
               class="gantt-row-title gantt-row-title-btn b3-typography"
               @pointerdown.stop
               @mousedown.stop
-              @click.stop.prevent="emit('manage-goals')"
+              @click.stop.prevent="openGoalSection(row.sectionId)"
             >
               {{ row.title }}
             </button>
@@ -313,16 +314,16 @@
               {{ row.dueDateLabel }}
             </span>
             <span
-              class="gantt-section-count is-progress"
+              class="gantt-section-count is-progress ariaLabel"
               :class="{
                 overdue: row.isOverdue,
                 risk: row.hasScheduleRisk,
-                completed: row.completedTasks >= row.taskCount
+                completed: row.summaryProgress >= 100
               }"
               :style="{ '--gantt-section-progress': `${row.summaryProgress}%` }"
-              :title="row.summaryTitle"
+              :aria-label="row.summaryTitle"
             >
-              <span class="gantt-section-progress-text">{{ row.summaryProgress }} %</span>
+              <span class="gantt-section-progress-text">{{ row.habitWeeks?.length ? row.summaryText : `${row.summaryProgress} %` }}</span>
               <span class="gantt-section-progress-ring" aria-hidden="true"></span>
             </span>
           </div>
@@ -443,12 +444,12 @@
             :style="{ gridColumn: `${dayIndex + 2}`, gridRow: `${rowIndex + 2}` }"
           ></div>
           <div
-            v-if="row.kind === 'section' && row.summaryBarStyle"
+            v-if="row.kind === 'section' && row.summaryBarStyle && !row.habitWeeks?.length"
             class="gantt-summary-bar ariaLabel"
             :class="{
               overdue: row.isOverdue,
               risk: row.hasScheduleRisk,
-              completed: row.completedTasks >= row.taskCount,
+              completed: row.summaryProgress >= 100,
               'group-start': shouldOffsetGroupStart(rowIndex),
               'goal-drop-target': isGoalRenderRowDropTarget(row),
               'dragging-due-date': draggingGoalDueDateId === row.sectionId
@@ -472,6 +473,19 @@
               @click.stop.prevent
             ></button>
           </div>
+          <button
+            v-for="week in row.kind === 'section' ? row.habitWeeks || [] : []"
+            :key="`habit-week:${week.key}`"
+            type="button"
+            class="gantt-summary-bar gantt-habit-week ariaLabel"
+            :class="{ completed: week.completed, overdue: week.overdue, 'group-start': shouldOffsetGroupStart(rowIndex) }"
+            :style="{ ...week.style, '--gantt-summary-progress': `${week.progress}%` }"
+            :aria-label="week.title"
+            @click.stop="row.kind === 'section' && openGoalSection(row.sectionId)"
+          >
+            <span class="gantt-summary-bar-fill" aria-hidden="true"></span>
+            <span class="gantt-summary-bar-title">{{ week.text }}</span>
+          </button>
           <button
             v-for="bar in row.kind === 'task' ? row.bars : []"
             :key="bar.key"
@@ -576,8 +590,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import { TaskRepository } from '@/api';
-import type { SubTask, Task, TaskGroup } from '@/api';
+import type { FocusSessionRecord, Habit, SubTask, Task, TaskGroup } from '@/api';
 import type { Goal } from '@/goalRepository';
+import { buildGoalProgressSummaries, type GoalProgressSummary } from '@/utils/goalProgress';
+import { buildGoalHabitWeeks } from '@/utils/goalHabitProgress';
+import { formatGoalValue, goalDateKey, goalDisplayUnit } from '@/utils/goalProgressValues';
+import { eventBus, Events } from '@/utils/eventBus';
 import EmojiIcon from '@/components/EmojiIcon.vue';
 import Icon from './Icon.vue';
 import TaskContextMenu from './TaskContextMenu.vue';
@@ -615,6 +633,8 @@ const EMPTY_GOAL_IDS = new Set<string>();
 const props = defineProps<{
   tasks: Task[];
   goals?: Goal[];
+  habits?: Habit[];
+  focusSessions?: FocusSessionRecord[];
   taskGroups?: TaskGroup[];
   groupMode?: GanttGroupMode;
   documentIconByRootId?: Map<string, string>;
@@ -799,6 +819,20 @@ interface GanttSection {
   dueDate?: Date;
   dueDateLabel?: string;
   hasDeadline?: boolean;
+  goalDepth?: number;
+  parentGoalId?: string;
+  goal?: Goal;
+  progress?: GoalProgressSummary;
+}
+
+interface GanttHabitWeekBar {
+  key: string;
+  text: string;
+  title: string;
+  progress: number;
+  completed: boolean;
+  overdue: boolean;
+  style: Record<string, string> | null;
 }
 
 export type GanttGroupMode = 'goal' | 'document' | 'none';
@@ -823,6 +857,9 @@ type GanttRenderRow =
     isOverdue: boolean;
     hasScheduleRisk: boolean;
     dueDateLabel?: string;
+    goalDepth?: number;
+    parentGoalId?: string;
+    habitWeeks?: GanttHabitWeekBar[];
   }
   | {
     kind: 'unscheduled-toggle';
@@ -1405,7 +1442,8 @@ function isGoalSummaryResizable(row: GanttRenderRow): row is Extract<GanttRender
   return row.kind === 'section'
     && !!row.summaryBarStyle
     && !!row.summaryEndDate
-    && isValidGoalSectionId(row.sectionId);
+    && isValidGoalSectionId(row.sectionId)
+    && props.goals?.find(goal => goal.id === row.sectionId)?.progressMode !== 'habit';
 }
 
 function setOptimisticGoalDueDate(goalId: string, dueDate: string, scheduleCleanup = false): void {
@@ -2301,14 +2339,45 @@ function getTaskDocumentId(task: Task): string {
 function buildGoalSections(): GanttSection[] {
   const goals = Array.isArray(props.goals) ? props.goals : [];
   const sections: GanttSection[] = [];
+  const goalsById = new Map(goals.map(goal => [goal.id, goal]));
+  const progressById = new Map(buildGoalProgressSummaries(goals, props.tasks, props.focusSessions || [], props.habits || []).map(summary => [summary.goal.id, summary]));
+  const childrenByParent = new Map<string, Goal[]>();
+  goals.forEach(goal => {
+    const parentId = goal.parentGoalId?.trim();
+    const parent = parentId ? goalsById.get(parentId) : undefined;
+    if (!parent || parent.parentGoalId) return;
+    const children = childrenByParent.get(parent.id) || [];
+    children.push(goal);
+    childrenByParent.set(parent.id, children);
+  });
+  const orderedGoals: Array<{ goal: Goal; goalDepth: number }> = [];
+  const addedGoalIds = new Set<string>();
+  goals.forEach(goal => {
+    if (goal.parentGoalId && goalsById.has(goal.parentGoalId)) return;
+    if (addedGoalIds.has(goal.id)) return;
+    orderedGoals.push({ goal, goalDepth: 0 });
+    addedGoalIds.add(goal.id);
+    (childrenByParent.get(goal.id) || []).forEach(child => {
+      orderedGoals.push({ goal: child, goalDepth: 1 });
+      addedGoalIds.add(child.id);
+    });
+  });
+  // Preserve malformed/orphaned definitions in their original order.
+  goals.forEach(goal => {
+    if (!addedGoalIds.has(goal.id)) {
+      orderedGoals.push({ goal, goalDepth: 0 });
+      addedGoalIds.add(goal.id);
+    }
+  });
 
-  goals.forEach((goal) => {
+  orderedGoals.forEach(({ goal, goalDepth }) => {
     const goalTaskIds = goalTaskMembership.value.taskIdsByGoalId.get(goal.id) || EMPTY_GOAL_IDS;
     const scheduledRows = scheduledTaskRows.value.filter(row => row.bars.some(bar => goalTaskIds.has(bar.task.id)));
     const unscheduledRows = buildUnscheduledRows(scheduledRows, task => goalTaskIds.has(task.id));
     const rows = [...scheduledRows, ...unscheduledRows];
     const summaryTasks = displayableTasks.value.filter(task => goalTaskIds.has(task.id));
-    if (rows.length === 0 && summaryTasks.length === 0) return;
+    const progress = progressById.get(goal.id);
+    if (rows.length === 0 && summaryTasks.length === 0 && (goal.progressMode || 'tasks') === 'tasks' && !progress?.derivedFromSubgoals) return;
 
     const effectiveDueDateValue = optimisticGoalDueDates.value.get(goal.id) ?? goal.dueDate;
     const dueDate = parseTaskDate(effectiveDueDateValue);
@@ -2320,7 +2389,11 @@ function buildGoalSections(): GanttSection[] {
       dueDateLabel: dueDate ? formatMonthDay(dueDate) : undefined,
       hasDeadline: !!dueDate,
       rows,
-      summaryTasks
+      summaryTasks,
+      goalDepth,
+      parentGoalId: goal.parentGoalId,
+      goal,
+      progress
     });
   });
 
@@ -2451,23 +2524,30 @@ function buildSectionSummary(
   const sectionTasks = section.summaryTasks.length > 0
     ? section.summaryTasks
     : section.rows.flatMap(row => getRowTasks(row));
+  const quantity = section.progress && (section.progress.derivedFromSubgoals || (section.goal?.progressMode || 'tasks') !== 'tasks') ? section.progress : undefined;
   const completedTasks = sectionTasks.filter(task => task.status === 'completed').length;
   const totalTasks = sectionTasks.length;
-  const summaryProgress = totalTasks > 0
+  const summaryProgress = quantity ? quantity.progressPercent : totalTasks > 0
     ? Math.round((completedTasks / totalTasks) * 100)
     : 0;
-  const summaryText = `${completedTasks}/${totalTasks}`;
-  const summaryTitle = `${section.title} ${summaryText}`;
+  const unit = quantity ? goalDisplayUnit({ ...quantity.goal, progressUnit: quantity.progressUnit, derivedFromSubgoals: quantity.derivedFromSubgoals }, t) : '';
+  const summaryText = quantity
+    ? quantity.progressUnit === '%' ? `${formatGoalValue(quantity.progressCurrent)}%` : `${formatGoalValue(quantity.progressCurrent)}/${formatGoalValue(quantity.progressTarget)} ${unit}`.trim()
+    : `${completedTasks}/${totalTasks}`;
+  const summaryTitle = `${section.title} ${summaryText}${quantity?.habitMissing ? ` · ${t('goalPanel.habitMissing')}` : ''}`;
 
   if (sectionBars.length === 0) {
-    const isOverdue = !!section.dueDate && section.dueDate < today.value && completedTasks < totalTasks;
+    const isOverdue = !!section.dueDate && section.dueDate < today.value && (quantity ? quantity.status !== 'completed' : completedTasks < totalTasks);
+    const habit = section.goal?.progressMode === 'habit' ? props.habits?.find(habit => habit.id === section.goal?.habitId) : undefined;
+    const rangeStart = parseTaskDate(section.goal?.habitStartDate || habit?.createdAt?.slice(0, 10) || section.goal?.createdAt?.slice(0, 10));
+    const rangeEnd = parseTaskDate(section.goal?.habitEndDate) || section.dueDate || today.value;
     return {
       completedTasks,
       summaryProgress,
       summaryText,
       summaryTitle,
-      summaryBarStyle: null,
-      summaryEndDate: null,
+      summaryBarStyle: quantity && rangeStart && rangeStart <= rangeEnd ? buildClippedBarStyle(rangeStart, rangeEnd, gridRow) : null,
+      summaryEndDate: quantity ? rangeEnd : null,
       deadlineStyle: buildDeadlineStyle(section.hasDeadline ? section.dueDate : undefined, gridRow),
       deadlineTitle: section.dueDate ? `${section.title} ${formatMonthDay(section.dueDate)}` : '',
       isOverdue,
@@ -2486,8 +2566,9 @@ function buildSectionSummary(
   const sectionEnd = firstTaskStart.getTime() <= rawSectionEnd.getTime()
     ? rawSectionEnd
     : firstTaskStart;
-  const isOverdue = sectionEnd < today.value && completedTasks < totalTasks;
-  const hasScheduleRisk = !!section.dueDate && taskEnd > section.dueDate && completedTasks < totalTasks;
+  const unfinished = quantity ? quantity.status !== 'completed' : completedTasks < totalTasks;
+  const isOverdue = sectionEnd < today.value && unfinished;
+  const hasScheduleRisk = !!section.dueDate && taskEnd > section.dueDate && unfinished;
 
   return {
     completedTasks,
@@ -2511,6 +2592,32 @@ function toggleSection(sectionId: string): void {
     next.add(sectionId);
   }
   collapsedSectionIds.value = next;
+}
+
+function openGoalSection(sectionId: string): void {
+  const goal = props.groupMode === 'goal' ? props.goals?.find(goal => goal.id === sectionId) : undefined;
+  if (goal?.progressMode === 'habit' && goal.habitId && props.habits?.some(habit => habit.id === goal.habitId)) {
+    eventBus.emit(Events.HABIT_TRACKER_PANEL_OPEN_REQUEST, { target: 'habit-detail', habitId: goal.habitId });
+  } else emit('manage-goals');
+}
+
+function buildHabitWeekBars(section: GanttSection, gridRow: number): GanttHabitWeekBar[] {
+  const goal = section.goal;
+  const habit = goal?.progressMode === 'habit' ? props.habits?.find(habit => habit.id === goal.habitId) : undefined;
+  if (!goal || !habit || section.progress?.derivedFromSubgoals) return [];
+  return buildGoalHabitWeeks(goal, habit, timelineStart.value, timelineEnd.value, goalDateKey(today.value)).map(week => {
+    const start = parseTaskDate(goal.habitStartDate);
+    const end = parseTaskDate(goal.habitEndDate);
+    const text = `${week.completed}/${week.target} ${t('goalPanel.dayUnit')}`;
+    return {
+      key: goalDateKey(week.start), text,
+      title: `${habit.name} · ${goalDateKey(week.start)} ~ ${goalDateKey(week.end)} · ${t('goalPanel.weeklyFulfilled')} ${text}`,
+      progress: Math.min(100, week.completed / week.target * 100),
+      completed: week.completed >= week.target,
+      overdue: week.end < today.value && week.completed < week.target,
+      style: buildClippedBarStyle(start && start > week.start ? start : week.start, end && end < week.end ? end : week.end, gridRow)
+    };
+  }).filter(week => week.style !== null);
 }
 
 const showDocumentMilestones = computed(() => props.showDocumentMilestones === true && props.groupMode === 'document');
@@ -2621,6 +2728,7 @@ function normalizeRenderRowGridPositions(rows: GanttRenderRow[]): GanttRenderRow
         summaryBarStyle: row.summaryBarStyle
           ? { ...row.summaryBarStyle, gridRow }
           : null,
+        habitWeeks: row.habitWeeks?.map(week => ({ ...week, style: week.style ? { ...week.style, gridRow } : null })),
         deadlineStyle: row.deadlineStyle
           ? { ...row.deadlineStyle, gridRow }
           : null
@@ -2722,6 +2830,7 @@ const renderRows = computed<GanttRenderRow[]>(() => {
   };
 
   const appendSection = (rows: GanttRenderRow[], section: GanttSection): void => {
+    if (section.parentGoalId && collapsedSectionIds.value.has(section.parentGoalId)) return;
     const sectionGridRow = rows.length + 2;
     const collapsed = collapsedSectionIds.value.has(section.id);
     const summary = buildSectionSummary(section, sectionGridRow);
@@ -2734,7 +2843,10 @@ const renderRows = computed<GanttRenderRow[]>(() => {
       taskCount: getSectionTaskCount(section),
       collapsed,
       dueDateLabel: section.dueDateLabel,
-      ...summary
+      ...summary,
+      goalDepth: section.goalDepth,
+      parentGoalId: section.parentGoalId,
+      habitWeeks: buildHabitWeekBars(section, sectionGridRow)
     });
 
     if (collapsed) return;
@@ -2955,6 +3067,8 @@ const timelineHeaderStyle = computed(() => ({
 </script>
 
 <style scoped>
+.gantt-habit-week { cursor: pointer; font: inherit; text-align: left; }
+.gantt-habit-week + .gantt-habit-week { border-left: 2px solid var(--b3-theme-background); }
 .gantt-view {
   --gantt-toolbar-height: 41px;
   --gantt-header-height: 42px;
@@ -3854,6 +3968,10 @@ const timelineHeaderStyle = computed(() => ({
   cursor: pointer;
   font-weight: 600;
   color: var(--b3-theme-on-background);
+}
+
+.gantt-section-label.is-goal-subgoal {
+  margin-left: calc(6px + var(--gantt-goal-indent, 0px));
 }
 
 .gantt-section-label:hover {

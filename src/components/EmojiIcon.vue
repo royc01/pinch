@@ -1,5 +1,5 @@
 <template>
-  <span class="emoji-icon" :title="titleText">
+  <span class="emoji-icon ariaLabel" :aria-label="iconLabel">
     <svg
       v-if="symbolId"
       class="emoji-icon-symbol"
@@ -39,7 +39,7 @@ const symbolId = computed(() => {
   const match = displayText.value.match(/^#(icon[A-Za-z0-9_-]+)$/);
   return match?.[1] || '';
 });
-const titleText = computed(() => symbolId.value ? undefined : (displayText.value || undefined));
+const iconLabel = computed(() => symbolId.value ? undefined : (displayText.value || undefined));
 const imageSrc = computed(() => resolveEmojiImageSrc(displayText.value));
 
 function normalizeIconValue(value: string | undefined): string {

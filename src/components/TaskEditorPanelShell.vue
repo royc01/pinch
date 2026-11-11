@@ -142,9 +142,8 @@
       <div v-if="normalizedTaskPath && showOpenContent" class="task-editor-location">
         <button
           type="button"
-          class="task-editor-location-btn"
-          :aria-label="t('taskCard.openContent')"
-          :title="normalizedTaskPath"
+          class="task-editor-location-btn ariaLabel"
+          :aria-label="[t('taskCard.openContent'), normalizedTaskPath].filter(Boolean).join(' · ')"
           @click.stop="$emit('openContent')"
         >
           <svg

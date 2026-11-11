@@ -109,18 +109,30 @@
           />
         </div>
         <div class="task-scope-list">
-          <label
+          <div
             v-for="notebook in notebooks"
             :key="notebook.id"
             class="task-scope-item"
+            @click="toggleNotebookEnabled(notebook.id, !isNotebookEnabled(notebook.id))"
           >
             <span class="task-scope-name">{{ notebook.name }}</span>
+            <button
+              type="button"
+              class="task-scope-notebook-visibility ariaLabel"
+              :aria-label="t(isNotebookHidden(notebook.id) ? 'taskScopeDialog.showNotebookSource' : 'taskScopeDialog.hideNotebookSource')"
+              :aria-pressed="isNotebookHidden(notebook.id)"
+              @click.stop="toggleNotebookHidden(notebook.id)"
+            >
+              <Icon :name="isNotebookHidden(notebook.id) ? 'eyeOff' : 'eye'" width="16" height="16" />
+            </button>
             <SySwitch
               class="task-scope-toggle"
+              :aria-label="notebook.name"
               :model-value="isNotebookEnabled(notebook.id)"
+              @click.stop
               @update:model-value="toggleNotebookEnabled(notebook.id, $event)"
             />
-          </label>
+          </div>
 
           <div v-if="notebooks.length === 0" class="task-scope-empty">
             {{ t('taskScopeDialog.noNotebooks') }}
@@ -387,7 +399,7 @@
               <button type="button" class="custom-audio-option" :class="{ active: !localCustomWhiteNoiseFile }" @click="selectCustomAudio('whiteNoise', '')">{{ t('taskScopeDialog.useDefaultSound') }}</button>
               <div v-for="audioFile in customAudioFiles.whiteNoise" :key="audioFile.fileName" class="custom-audio-option" :class="{ active: localCustomWhiteNoiseFile === audioFile.fileName }" role="button" tabindex="0" @click="selectCustomAudio('whiteNoise', audioFile.fileName)" @keydown.enter="selectCustomAudio('whiteNoise', audioFile.fileName)">
                 <span>{{ audioFile.label }}</span>
-                <button type="button" class="custom-audio-option__delete" :aria-label="t('common.delete')" :title="t('common.delete')" @click.stop="deleteCustomAudio('whiteNoise', audioFile.fileName)">×</button>
+                <button type="button" class="custom-audio-option__delete ariaLabel" :aria-label="t('common.delete')" @click.stop="deleteCustomAudio('whiteNoise', audioFile.fileName)">×</button>
               </div>
               <div class="custom-audio-actions">
                 <label class="custom-audio-upload">{{ t('taskScopeDialog.uploadFile') }}<input type="file" accept="audio/*,.mp3,.ogg,.wav,.m4a,.aac,.flac,.webm,.opus" @change="uploadCustomAudio('whiteNoise', $event)" /></label>
@@ -406,7 +418,7 @@
               <button type="button" class="custom-audio-option" :class="{ active: !localCustomCompletionSoundFile }" @click="selectCustomAudio('completion', '')">{{ t('taskScopeDialog.useDefaultSound') }}</button>
               <div v-for="audioFile in customAudioFiles.completion" :key="audioFile.fileName" class="custom-audio-option" :class="{ active: localCustomCompletionSoundFile === audioFile.fileName }" role="button" tabindex="0" @click="selectCustomAudio('completion', audioFile.fileName)" @keydown.enter="selectCustomAudio('completion', audioFile.fileName)">
                 <span>{{ audioFile.label }}</span>
-                <button type="button" class="custom-audio-option__delete" :aria-label="t('common.delete')" :title="t('common.delete')" @click.stop="deleteCustomAudio('completion', audioFile.fileName)">×</button>
+                <button type="button" class="custom-audio-option__delete ariaLabel" :aria-label="t('common.delete')" @click.stop="deleteCustomAudio('completion', audioFile.fileName)">×</button>
               </div>
               <div class="custom-audio-actions">
                 <label class="custom-audio-upload">{{ t('taskScopeDialog.uploadFile') }}<input type="file" accept="audio/*,.mp3,.ogg,.wav,.m4a,.aac,.flac,.webm,.opus" @change="uploadCustomAudio('completion', $event)" /></label>
@@ -425,7 +437,7 @@
               <button type="button" class="custom-audio-option" :class="{ active: !localCustomMicroBreakSoundFile }" @click="selectCustomAudio('microBreak', '')">{{ t('taskScopeDialog.useDefaultSound') }}</button>
               <div v-for="audioFile in customAudioFiles.microBreak" :key="audioFile.fileName" class="custom-audio-option" :class="{ active: localCustomMicroBreakSoundFile === audioFile.fileName }" role="button" tabindex="0" @click="selectCustomAudio('microBreak', audioFile.fileName)" @keydown.enter="selectCustomAudio('microBreak', audioFile.fileName)">
                 <span>{{ audioFile.label }}</span>
-                <button type="button" class="custom-audio-option__delete" :aria-label="t('common.delete')" :title="t('common.delete')" @click.stop="deleteCustomAudio('microBreak', audioFile.fileName)">×</button>
+                <button type="button" class="custom-audio-option__delete ariaLabel" :aria-label="t('common.delete')" @click.stop="deleteCustomAudio('microBreak', audioFile.fileName)">×</button>
               </div>
               <div class="custom-audio-actions">
                 <label class="custom-audio-upload">{{ t('taskScopeDialog.uploadFile') }}<input type="file" accept="audio/*,.mp3,.ogg,.wav,.m4a,.aac,.flac,.webm,.opus" @change="uploadCustomAudio('microBreak', $event)" /></label>
@@ -584,7 +596,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, nextTick } from 'vue';
+import { computed, onBeforeUnmount, ref, watch, nextTick } from 'vue';
 import Icon from '@/components/Icon.vue';
 import SyButton from '@/components/SiyuanTheme/SyButton.vue';
 import SySwitch from '@/components/SiyuanTheme/SySwitch.vue';
@@ -626,6 +638,7 @@ interface DocumentGroupScopeDocument {
 
 export interface TaskScopeDialogSavePayload {
   excludedNotebookIds: string[];
+  hiddenNotebookIds: string[];
   showCompletedTasks: boolean;
   autoRecognizeTaskDate: boolean;
   taskCompletionSoundEnabled: boolean;
@@ -657,6 +670,7 @@ interface Props {
   show: boolean;
   notebooks: NotebookItem[];
   excludedNotebookIds: string[];
+  hiddenNotebookIds?: string[];
   showCompletedTasks?: boolean;
   autoRecognizeTaskDate?: boolean;
   dateRecognitionKeywords?: TaskDateKeywordConfig;
@@ -715,6 +729,7 @@ const emit = defineEmits<{
 }>();
 
 const localExcludedNotebookIds = ref<string[]>([]);
+const localHiddenNotebookIds = ref<string[]>([]);
 const localShowCompletedTasks = ref(true);
 const localAutoRecognizeTaskDate = ref(false);
 const localTaskCompletionSoundEnabled = ref(true);
@@ -1140,6 +1155,7 @@ function syncLocalSelection(resetActiveTab = false): void {
   autoSaveReady.value = false;
   const visibleNotebookIds = new Set(props.notebooks.map(notebook => notebook.id));
   localExcludedNotebookIds.value = normalizeNotebookIds(props.excludedNotebookIds).filter(id => visibleNotebookIds.has(id));
+  localHiddenNotebookIds.value = normalizeNotebookIds(props.hiddenNotebookIds);
   localShowCompletedTasks.value = props.showCompletedTasks !== false;
   localAutoRecognizeTaskDate.value = props.autoRecognizeTaskDate === true;
   localTaskCompletionSoundEnabled.value = props.taskCompletionSoundEnabled !== false;
@@ -1398,6 +1414,20 @@ function isNotebookEnabled(notebookId: string): boolean {
   return !localExcludedNotebookIds.value.includes(notebookId);
 }
 
+function isNotebookHidden(notebookId: string): boolean {
+  return localHiddenNotebookIds.value.includes(notebookId);
+}
+
+function toggleNotebookHidden(notebookId: string): void {
+  const current = new Set(localHiddenNotebookIds.value);
+  if (current.has(notebookId)) {
+    current.delete(notebookId);
+  } else {
+    current.add(notebookId);
+  }
+  localHiddenNotebookIds.value = Array.from(current);
+}
+
 function toggleNotebookEnabled(notebookId: string, enabled: boolean): void {
   const current = new Set(localExcludedNotebookIds.value);
   if (enabled) {
@@ -1484,6 +1514,7 @@ function handleClose(): void {
   if (lockClose.value) {
     return;
   }
+  flushAutoSave();
   stopCustomAudioPreview();
   emit('close');
 }
@@ -1498,6 +1529,7 @@ function save(): void {
   stopCustomAudioPreview();
   emit('save', {
     excludedNotebookIds: normalizeNotebookIds(localExcludedNotebookIds.value),
+    hiddenNotebookIds: normalizeNotebookIds(localHiddenNotebookIds.value),
     showCompletedTasks: localShowCompletedTasks.value,
     autoRecognizeTaskDate: localAutoRecognizeTaskDate.value,
     taskCompletionSoundEnabled: localTaskCompletionSoundEnabled.value,
@@ -1547,11 +1579,21 @@ function scheduleAutoSave(): void {
   }, 400);
 }
 
+function flushAutoSave(): void {
+  if (autoSaveTimer === null) {
+    return;
+  }
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = null;
+  save();
+}
+
 watch(
   [
     () => props.show,
     () => props.initialTab,
     () => props.excludedNotebookIds,
+    () => props.hiddenNotebookIds,
     () => props.notebooks,
     () => props.showCompletedTasks,
     () => props.autoRecognizeTaskDate,
@@ -1618,7 +1660,7 @@ watch([() => props.show, localDefaultTaskCreateNotebook], () => {
 }, { immediate: true });
 
 watch([
-  localExcludedNotebookIds, localShowCompletedTasks, localAutoRecognizeTaskDate,
+  localExcludedNotebookIds, localHiddenNotebookIds, localShowCompletedTasks, localAutoRecognizeTaskDate,
   localTaskCompletionSoundEnabled, localShowDocumentTaskBadges, localDocumentTaskBadgeOptions, localStartKeywordsText, localDueKeywordsText,
   localRangeKeywordsText, localAfternoonKeywordsText, localShowDocumentGroupNotebookPath,
   localDocumentGroups, localGoals, localTaskStatuses, localHiddenTaskViewIds, localViewSwitcherOrder, localHiddenSidebarSectionIds,
@@ -1630,6 +1672,14 @@ watch([
   localCustomCompletionSoundFile, localCustomMicroBreakSoundFile, localCustomWhiteNoiseVolume,
   localCustomCompletionSoundVolume, localCustomMicroBreakSoundVolume
 ], scheduleAutoSave, { deep: true });
+
+onBeforeUnmount(() => {
+  if (autoSaveTimer !== null) {
+    clearTimeout(autoSaveTimer);
+    autoSaveTimer = null;
+  }
+  stopCustomAudioPreview();
+});
 </script>
 
 <style scoped>
@@ -2989,6 +3039,31 @@ watch([
 
 .task-scope-toggle {
   flex: 0 0 auto;
+}
+
+.task-scope-notebook-visibility {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--b3-theme-on-surface);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.task-scope-notebook-visibility:hover {
+  background: var(--b3-list-hover);
+}
+
+.task-scope-notebook-visibility :deep(svg) {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
 }
 
 .task-scope-name {

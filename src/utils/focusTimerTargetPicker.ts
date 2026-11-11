@@ -70,10 +70,9 @@ export function getFocusTargetDisplayLabel(
     ? translate('focusTimer.task')
     : target.type === 'tag'
       ? translate('focusTimer.tag')
-      : translate('focusTimer.habit');
+      : target.type === 'goal' ? translate('goalPanel.goalType') : translate('focusTimer.habit');
   return `${typeLabel}：${target.name}`;
 
-  return `${target.type === 'task' ? translate('focusTimer.task') : translate('focusTimer.habit')}：${target.name}`;
 }
 
 export function getFocusTargetEmoji(target: FocusTimerLinkedTarget | null | undefined): string {
@@ -89,5 +88,5 @@ export function getFocusTargetEmoji(target: FocusTimerLinkedTarget | null | unde
     return '🏷️';
   }
 
-  return target.type === 'task' ? '✅' : '📝';
+  return target.type === 'goal' ? '🎯' : target.type === 'task' ? '✅' : '📝';
 }

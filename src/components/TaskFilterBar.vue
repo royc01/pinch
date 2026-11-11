@@ -5,9 +5,8 @@
         <span v-if="index > 0" class="task-filter-summary-join">{{ joinLabel(item.join) }}</span>
         <button
           type="button"
-          class="task-filter-summary-chip"
+          class="task-filter-summary-chip ariaLabel"
           :style="item.style"
-          :title="conditionLabel(item)"
           :aria-label="removeLabel(conditionLabel(item))"
           @click="emit('removeCondition', item.group, item.value)"
         >

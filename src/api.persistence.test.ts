@@ -1,6 +1,9 @@
 import type { FocusTimerData, Habit, MoodData } from './api'
 import {
   addFocusSession,
+  editFocusSessionRecord,
+  deleteFocusSessionRecord,
+  upsertFocusSessionRecord,
   getFocusTimerData,
   getHabits,
   getMoodData,
@@ -102,6 +105,16 @@ describe('JSON data persistence safety', () => {
       dailyRecords: [],
       sessionRecords: [],
     })
+  })
+
+  it('propagates strict habit read failures so goals can retain their previous progress', async () => {
+    plugin.loadData.mockRejectedValueOnce(new Error('habit storage unavailable'))
+    await expect(getHabits({ strict: true })).rejects.toThrow('habit storage unavailable')
+    plugin.loadData.mockResolvedValueOnce({ invalid: true })
+    await expect(getHabits({ strict: true })).rejects.toThrow('Invalid data format')
+    plugin.loadData.mockResolvedValueOnce([buildHabit('recovered')])
+    await expect(getHabits({ strict: true })).resolves.toHaveLength(1)
+    expect(plugin.saveData).not.toHaveBeenCalled()
   })
 
   it.each(['', '   '])('treats blank plugin storage as missing data', async (storedValue) => {
@@ -267,6 +280,48 @@ describe('JSON data persistence safety', () => {
         expect.objectContaining({ id: 'focus-b', minutes: 30 }),
       ],
     })
+  })
+
+  it('keeps a direct goal target through checkpointing and storage reload', async () => {
+    let stored: FocusTimerData = { dailyRecords: [], sessionRecords: [] }
+    plugin.loadData.mockImplementation(async () => clone(stored))
+    plugin.saveData.mockImplementation(async (_key, value) => { stored = clone(value) })
+    const target = { type: 'goal' as const, id: 'goal', name: 'Read', emoji: '🎯' }
+    await upsertFocusSessionRecord('countup', 5, target)
+    await upsertFocusSessionRecord('countup', 10, target)
+    invalidatePluginStorageReadCache()
+    expect((await getFocusTimerData({ strict: true })).sessionRecords).toEqual([
+      expect.objectContaining({ id: 'countup', targetType: 'goal', targetId: 'goal', minutes: 10 })
+    ])
+    expect(stored.dailyRecords[0]).toMatchObject({ sessions: 1, minutes: 10 })
+  })
+
+  it('retries the same goal session after an applied write loses its response', async () => {
+    let stored: FocusTimerData = { dailyRecords: [], sessionRecords: [] }
+    plugin.loadData.mockImplementation(async () => clone(stored))
+    plugin.saveData.mockImplementationOnce(async (_key, value) => { stored = clone(value); throw new Error('response lost') })
+    const target = { type: 'goal' as const, id: 'goal', name: 'Read' }
+    const options = { sessionId: 'stable', date: '2026-10-01', note: 'Chapter 1' }
+    await expect(addFocusSession(30, target, options)).rejects.toThrow('response lost')
+    await getFocusTimerData({ strict: true })
+    await addFocusSession(30, target, options)
+    expect(stored.sessionRecords).toHaveLength(1)
+    expect(stored.sessionRecords[0]).toMatchObject({ note: 'Chapter 1', targetType: 'goal' })
+    expect(stored.dailyRecords[0]).toMatchObject({ sessions: 1, minutes: 30 })
+  })
+
+  it('edits time, date and note without double-counting daily totals, and undoes the session', async () => {
+    let stored: FocusTimerData = { dailyRecords: [], sessionRecords: [] }
+    plugin.loadData.mockImplementation(async () => clone(stored))
+    plugin.saveData.mockImplementation(async (_key, value) => { stored = clone(value) })
+    await addFocusSession(30, { type: 'goal', id: 'g', name: 'Read' }, { sessionId: 'edit', date: '2026-10-01' })
+    await editFocusSessionRecord('edit', { date: '2026-10-01', minutes: 45, note: 'More reading' })
+    expect(stored.dailyRecords[0]).toMatchObject({ sessions: 1, minutes: 45 })
+    await editFocusSessionRecord('edit', { date: '2026-09-30', minutes: 60, note: 'Backfill' })
+    expect(stored.dailyRecords).toEqual([expect.objectContaining({ date: '2026-09-30', sessions: 1, minutes: 60 })])
+    expect(stored.sessionRecords[0]).toMatchObject({ date: '2026-09-30', minutes: 60, note: 'Backfill', targetId: 'g' })
+    await expect(deleteFocusSessionRecord('edit')).resolves.toBe(true)
+    expect(stored).toEqual({ dailyRecords: [], sessionRecords: [] })
   })
 
   it('preserves unrelated habits across concurrent incremental updates', async () => {

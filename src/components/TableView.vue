@@ -87,7 +87,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'title' }"
                :aria-label="getColumnResizeAria(getTableColumnLabel('title'))"
-               :title="getColumnResizeTitle(getTableColumnLabel('title'))"
               @mousedown.stop.prevent="startColumnResize('title', $event)"
               @dblclick.stop.prevent="resetColumnWidth('title')"
               @click.stop.prevent
@@ -100,7 +99,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'description' }"
               :aria-label="getColumnResizeAria(getTableColumnLabel('description'))"
-              :title="getColumnResizeTitle(getTableColumnLabel('description'))"
               @mousedown.stop.prevent="startColumnResize('description', $event)"
               @dblclick.stop.prevent="resetColumnWidth('description')"
               @click.stop.prevent
@@ -118,7 +116,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'priority' }"
               :aria-label="getColumnResizeAria(getTableColumnLabel('priority'))"
-              :title="getColumnResizeTitle(getTableColumnLabel('priority'))"
               @mousedown.stop.prevent="startColumnResize('priority', $event)"
               @dblclick.stop.prevent="resetColumnWidth('priority')"
               @click.stop.prevent
@@ -136,7 +133,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'statusText' }"
               :aria-label="getColumnResizeAria(getTableColumnLabel('statusText'))"
-              :title="getColumnResizeTitle(getTableColumnLabel('statusText'))"
               @mousedown.stop.prevent="startColumnResize('statusText', $event)"
               @dblclick.stop.prevent="resetColumnWidth('statusText')"
               @click.stop.prevent
@@ -154,7 +150,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'frequency' }"
               :aria-label="getColumnResizeAria(getTableColumnLabel('frequency'))"
-              :title="getColumnResizeTitle(getTableColumnLabel('frequency'))"
               @mousedown.stop.prevent="startColumnResize('frequency', $event)"
               @dblclick.stop.prevent="resetColumnWidth('frequency')"
               @click.stop.prevent
@@ -172,7 +167,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'group' }"
               :aria-label="getColumnResizeAria(getTableColumnLabel('group'))"
-              :title="getColumnResizeTitle(getTableColumnLabel('group'))"
               @mousedown.stop.prevent="startColumnResize('group', $event)"
               @dblclick.stop.prevent="resetColumnWidth('group')"
               @click.stop.prevent
@@ -190,7 +184,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'goal' }"
               :aria-label="getColumnResizeAria(getTableColumnLabel('goal'))"
-              :title="getColumnResizeTitle(getTableColumnLabel('goal'))"
               @mousedown.stop.prevent="startColumnResize('goal', $event)"
               @dblclick.stop.prevent="resetColumnWidth('goal')"
               @click.stop.prevent
@@ -208,7 +201,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'startDate' }"
               :aria-label="getColumnResizeAria(getTableColumnLabel('startDate'))"
-              :title="getColumnResizeTitle(getTableColumnLabel('startDate'))"
               @mousedown.stop.prevent="startColumnResize('startDate', $event)"
               @dblclick.stop.prevent="resetColumnWidth('startDate')"
               @click.stop.prevent
@@ -223,7 +215,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'startTime' }"
               :aria-label="getColumnResizeAria(getTableColumnLabel('startTime'))"
-              :title="getColumnResizeTitle(getTableColumnLabel('startTime'))"
               @mousedown.stop.prevent="startColumnResize('startTime', $event)"
               @dblclick.stop.prevent="resetColumnWidth('startTime')"
               @click.stop.prevent
@@ -241,7 +232,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'dueDate' }"
               :aria-label="getColumnResizeAria(getTableColumnLabel('dueDate'))"
-              :title="getColumnResizeTitle(getTableColumnLabel('dueDate'))"
               @mousedown.stop.prevent="startColumnResize('dueDate', $event)"
               @dblclick.stop.prevent="resetColumnWidth('dueDate')"
               @click.stop.prevent
@@ -256,7 +246,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'dueTime' }"
               :aria-label="getColumnResizeAria(getTableColumnLabel('dueTime'))"
-              :title="getColumnResizeTitle(getTableColumnLabel('dueTime'))"
               @mousedown.stop.prevent="startColumnResize('dueTime', $event)"
               @dblclick.stop.prevent="resetColumnWidth('dueTime')"
               @click.stop.prevent
@@ -271,7 +260,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'focusDuration' }"
               :aria-label="getColumnResizeAria(getTableColumnLabel('focusDuration'))"
-              :title="getColumnResizeTitle(getTableColumnLabel('focusDuration'))"
               @mousedown.stop.prevent="startColumnResize('focusDuration', $event)"
               @dblclick.stop.prevent="resetColumnWidth('focusDuration')"
               @click.stop.prevent
@@ -289,7 +277,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'completedDate' }"
               :aria-label="getColumnResizeAria(getTableColumnLabel('completedDate'))"
-              :title="getColumnResizeTitle(getTableColumnLabel('completedDate'))"
               @mousedown.stop.prevent="startColumnResize('completedDate', $event)"
               @dblclick.stop.prevent="resetColumnWidth('completedDate')"
               @click.stop.prevent
@@ -307,7 +294,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'createdDate' }"
               :aria-label="getColumnResizeAria(getTableColumnLabel('createdDate'))"
-              :title="getColumnResizeTitle(getTableColumnLabel('createdDate'))"
               @mousedown.stop.prevent="startColumnResize('createdDate', $event)"
               @dblclick.stop.prevent="resetColumnWidth('createdDate')"
               @click.stop.prevent
@@ -325,7 +311,6 @@
               class="column-resize-handle ariaLabel"
               :class="{ 'is-active': activeResizeColumn === 'updatedDate' }"
               :aria-label="getColumnResizeAria(getTableColumnLabel('updatedDate'))"
-              :title="getColumnResizeTitle(getTableColumnLabel('updatedDate'))"
               @mousedown.stop.prevent="startColumnResize('updatedDate', $event)"
               @dblclick.stop.prevent="resetColumnWidth('updatedDate')"
               @click.stop.prevent
@@ -1093,10 +1078,6 @@ function getColumnVisibilityAria(label: string): string {
 }
 
 function getColumnResizeAria(label: string): string {
-  return formatTemplate('tableView.resizeColumnAriaTemplate', { label });
-}
-
-function getColumnResizeTitle(label: string): string {
   return formatTemplate('tableView.resizeColumnTitleTemplate', { label });
 }
 
